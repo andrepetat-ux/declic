@@ -1,0 +1,16 @@
+{
+  "name": "DECLIC",
+  "short_name": "DECLIC",
+  "description": "Révisions à partir de ses cours, dix minutes par jour.",
+  "lang": "fr",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#16204a",
+  "theme_color": "#16204a",
+  "icons": [
+    { "src": "icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" },
+    { "src": "icon-180.png", "sizes": "180x180", "type": "image/png" }
+  ]
+}

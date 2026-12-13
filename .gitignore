@@ -1,0 +1,7 @@
+# Questions de cours : jamais dans le dépôt public
+*.sql.local
+questions/
+prive/
+03-*.sql
+*.lot.json
+.DS_Store
