@@ -113,6 +113,8 @@ function analyse(st, Qs, CHs) {
    État courant
    ===================================================================== */
 let me = null, chap = [], bank = [], st = null, A = null, sess = null, saving = Promise.resolve();
+let BLANC = null;        // test à blanc d'un parent : { enfant } ; rien n'est enregistré
+const back = () => (BLANC ? blancMenu() : dash());
 
 function localKey() { return 'declic-prog-' + me.user_id; }
 async function loadMine() {
@@ -126,6 +128,7 @@ async function loadMine() {
   if (data && data !== remote) save();
 }
 function save() {
+  if (BLANC) return;     // test à blanc : aucune écriture
   const data = JSON.parse(JSON.stringify(st));
   data.hist = data.hist.slice(-300); data.seances = (data.seances || []).slice(-120);
   try { localStorage.setItem(localKey(), JSON.stringify(data)); } catch (e) {}
@@ -246,7 +249,9 @@ function start(mode, cid) {
   const t = today(), mine = myQ(), qs = A.qs;
   let pool = [];
   const unseen = q => !qs(q.id), due = q => qs(q.id) && qs(q.id).due <= t;
-  if (mode === 'chap') { const l = mine.filter(q => q.ch === cid); pool = [...shuffle(l.filter(q => due(q) && qs(q.id).last === false)), ...shuffle(l.filter(unseen)), ...shuffle(l.filter(q => due(q) && qs(q.id).last !== false)), ...shuffle(l.filter(q => !unseen(q) && !due(q)))]; }
+  if (mode === 'chap' && BLANC) pool = shuffle(mine.filter(q => q.ch === cid));
+  else if (mode === 'tout') pool = shuffle(mine.slice());
+  else if (mode === 'chap') { const l = mine.filter(q => q.ch === cid); pool = [...shuffle(l.filter(q => due(q) && qs(q.id).last === false)), ...shuffle(l.filter(unseen)), ...shuffle(l.filter(q => due(q) && qs(q.id).last !== false)), ...shuffle(l.filter(q => !unseen(q) && !due(q)))]; }
   else if (mode === 'erreurs') pool = shuffle(A.dueErrors());
   else if (mode === 'partiel') { const l = mine.filter(q => q.p); pool = [...shuffle(l.filter(q => !qs(q.id) || qs(q.id).box < 3)), ...shuffle(l.filter(q => qs(q.id) && qs(q.id).box >= 3))]; }
   else {
@@ -260,7 +265,7 @@ function start(mode, cid) {
     pool = [...errs, ...fresh.slice(0, SESSION - errs.length - Math.min(3, rev.length)), ...rev];
     if (pool.length < SESSION) pool = [...pool, ...shuffle(mine.filter(q => !pool.includes(q)))];
   }
-  pool = [...new Set(pool)].slice(0, SESSION);
+  pool = [...new Set(pool)].slice(0, BLANC && mode === 'chap' ? 999 : SESSION);
   if (!pool.length) { toast('Rien à revoir pour l\'instant. Bravo !'); return; }
   sess = { mode, list: pool, i: 0, ok: 0, res: [], suite: 0, retry: new Set(), newBadges: [] };
   ask();
@@ -278,8 +283,10 @@ function ask() {
   app.innerHTML = `<div class="qtop"><div class="wrap"><div class="row"><button class="who" id="quit">Arrêter</button><span>Question ${sess.i + 1} sur ${n}</span></div><div class="prog"><i style="width:${100 * sess.i / n}%"></i></div></div></div>
   <div class="qbox"><div class="qcard"><div class="qmeta"><span class="tag">${esc(c.prof ? c.prof + ' · ' : '')}${esc(c.nom)}</span><span class="tag">${TL[q.t] || ''}</span>${q.p ? '<span class="tag p">Priorité partiel</span>' : ''}${sess.retry.has(q.id) ? '<span class="tag k">Deuxième chance</span>' : ''}</div>
   ${q.t === 'trou' ? '<div class="hint">Complète les trous.</div>' : `<div class="qq">${esc(q.q)}</div>`}${body}
-  <div class="act"><button class="b1" id="val">${q.t === 'courte' || q.t === 'cas' ? 'Voir la correction' : 'Valider'}</button></div><div id="fb"></div></div></div>`;
-  $('#quit').onclick = () => { sess.res.length ? finish() : dash(); };
+  <div class="act"><button class="b1" id="val">${q.t === 'courte' || q.t === 'cas' ? 'Voir la correction' : 'Valider'}</button>${BLANC ? `<button class="bg" id="sig">${remarques()[q.id] ? 'Remarque notée ✓' : 'Signaler cette question'}</button>` : ''}</div><div id="fb"></div></div></div>
+  ${BLANC ? `<p class="note" style="text-align:center;padding:0 18px">Test à blanc : vos réponses ne sont pas enregistrées et n'apparaissent pas dans la progression ${esc(de(BLANC.enfant.prenom))}.</p>` : ''}`;
+  $('#quit').onclick = () => { sess.res.length ? finish() : back(); };
+  if (BLANC) $('#sig').onclick = () => signaler(q);
   if (q.t === 'qcm') app.querySelectorAll('.opt').forEach(b => b.onclick = () => { if (sess.done) return; b.classList.toggle('sel'); b.setAttribute('aria-pressed', b.classList.contains('sel')); });
   sess.done = false;
   $('#val').onclick = () => check(q);
@@ -348,17 +355,19 @@ function record(q, ok, half) {
 }
 function next() { sess.i++; if (sess.i < sess.list.length) ask(); else finish(); }
 function finish() {
-  for (const b of BADGES) if (!st.badges.includes(b.id) && b.ok()) { st.badges.push(b.id); sess.newBadges.push(b); }
+  if (!BLANC) for (const b of BADGES) if (!st.badges.includes(b.id) && b.ok()) { st.badges.push(b.id); sess.newBadges.push(b); }
   const n = sess.res.length, ok = sess.ok, pct = n ? Math.round(100 * ok / n) : 0;
   st.seances = st.seances || []; st.seances.push({ d: today(), n, ok, mode: sess.mode });
   save();
   const msg = pct >= 90 ? 'Séance remarquable. Ces notions sont en train de s\'ancrer.' : pct >= 70 ? 'Très bonne séance ! Les erreurs reviendront dans quelques jours pour être sûres d\'être acquises.' : pct >= 50 ? 'Bonne base. Les points ratés sont notés : on les reverra demain.' : 'Séance utile : tu sais maintenant exactement quoi revoir. Les erreurs reviennent demain, et ça ira mieux.';
+  const msgB = BLANC ? `Test à blanc terminé : ${ok} bonne${ok > 1 ? 's' : ''} réponse${ok > 1 ? 's' : ''} sur ${n}. Rien n'a été enregistré.` : null;
   const ko = sess.res.filter(r => !r.ok).map(r => r.q).filter((q, i, a) => a.indexOf(q) === i);
-  app.innerHTML = `<header class="top"><div class="wrap end"><p style="color:#c9d1f0;margin:0 0 8px">Séance terminée</p><div class="big">${ok}/${n}</div><h1 style="margin-top:12px;font-size:clamp(24px,4vw,34px)">${esc(msg)}</h1>
+  app.innerHTML = `<header class="top"><div class="wrap end"><p style="color:#c9d1f0;margin:0 0 8px">Séance terminée</p><div class="big">${ok}/${n}</div><h1 style="margin-top:12px;font-size:clamp(24px,4vw,34px)">${esc(msgB || msg)}</h1>
   ${sess.newBadges.length ? `<div class="badges" style="justify-content:center;margin-top:18px">${sess.newBadges.map(b => `<div class="badge on" style="color:var(--ink)">${ico(true)}<div><b>Nouveau badge : ${esc(b.nom)}</b><span>${esc(b.txt)}</span></div></div>`).join('')}</div>` : ''}
   <div class="go" style="justify-content:center"><button class="b1" id="again">Encore 10 questions</button><button class="b2" id="back">Retour à ma carte</button></div></div></header>
-  ${ko.length ? `<section><div class="wrap"><h2>À revoir</h2><p class="sub">Ces notions reviendront dans ta prochaine séance.</p><div class="chs">${ko.map(q => `<div class="ch" style="grid-template-columns:1fr"><div><div class="n">${esc(plain(q))}</div><div class="st">${esc(q.e || '')}</div>${cite(q)}</div></div>`).join('')}</div></div></section>` : ''}`;
-  $('#again').onclick = () => start('jour'); $('#back').onclick = dash;
+  ${ko.length ? `<section><div class="wrap"><h2>À revoir</h2><p class="sub">${BLANC ? 'Les questions manquées, avec la correction.' : 'Ces notions reviendront dans ta prochaine séance.'}</p><div class="chs">${ko.map(q => `<div class="ch" style="grid-template-columns:1fr"><div><div class="n">${esc(plain(q))}</div><div class="st">${esc(q.e || '')}</div>${cite(q)}</div></div>`).join('')}</div></div></section>` : ''}`;
+  $('#again').onclick = () => start(BLANC ? 'tout' : 'jour'); $('#back').onclick = back;
+  if (BLANC) $('#back').textContent = 'Retour au test à blanc';
 }
 
 /* =====================================================================
@@ -416,7 +425,7 @@ function texteSynthese(r) {
 function carteEnfant(r) {
   const n = r.m.prenom;
   const head = `<div class="kid-h"><h3>${esc(n)}</h3><small>${esc(r.m.niveau || '')}${r.ues.length ? ' · ' + esc(r.ues.join(', ')) : ''}</small></div>`;
-  if (!r.nbQ || !r.s.total) return `<article class="kid">${head}<div class="conseil">${conseils(r).map(c => `<p>${esc(c)}</p>`).join('')}</div></article>`;
+  if (!r.nbQ || !r.s.total) return `<article class="kid">${head}<div class="conseil">${conseils(r).map(c => `<p>${esc(c)}</p>`).join('')}</div>${r.nbQ ? `<div class="act"><button class="bg" data-test="${esc(r.m.user_id)}">Tester ses questions (à blanc)</button></div>` : ''}</article>`;
   const days = []; for (let i = 13; i >= 0; i--) { const d = addDays(today(), -i); const [y, mo, dd] = d.split('-').map(Number); const on = r.s.jours.includes(d); days.push(`<span class="day ${on ? 'on' : ''}" title="${esc(new Date(y, mo - 1, dd).toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' }))}${on ? ' : a révisé' : ''}">${JOURS[new Date(y, mo - 1, dd).getDay()]}</span>`); }
   const chip = (x, cls) => `<span class="tag ${cls}">${esc(x.c.nom)}${cls === 'k' ? ' · ' + x.s.ko : ''}</span>`;
   const pts = r.erreurs.slice(0, 6).map(q => { const c = r.C.find(x => x.id === q.ch) || {}; return `<div class="pt">${esc(plain(q))}<small>${esc([c.prof, c.nom].filter(Boolean).join(' · '))}${q.e ? ' — ' + esc(q.e) : ''}</small></div>`; }).join('');
@@ -429,9 +438,10 @@ function carteEnfant(r) {
   ${r.pasVus.length ? `<p class="note">${r.pasVus.length} chapitre${r.pasVus.length > 1 ? 's' : ''} pas encore abordé${r.pasVus.length > 1 ? 's' : ''} sur ${r.chs.length}.</p>` : ''}
   <div class="conseil"><b>Pour l'accompagner</b>${conseils(r).map(c => `<p>${esc(c)}</p>`).join('')}</div>
   ${r.erreurs.length ? `<details><summary>Les notions qui coincent (${r.erreurs.length})</summary><div class="pts">${pts}</div>${r.erreurs.length > 6 ? `<p class="note">et ${r.erreurs.length - 6} autre(s).</p>` : ''}</details>` : ''}
-  <div class="act"><button class="bg" data-copy="${esc(r.m.user_id)}">Copier la synthèse</button></div></article>`;
+  <div class="act"><button class="bg" data-copy="${esc(r.m.user_id)}">Copier la synthèse</button><button class="bg" data-test="${esc(r.m.user_id)}">Tester ses questions (à blanc)</button></div></article>`;
 }
 async function parentHome() {
+  BLANC = null;
   app.innerHTML = '<div class="wrap" style="padding:40px 18px">Chargement des progressions…</div>';
   let membres = [], progs = [], lots = [];
   try { [membres, progs, lots] = await Promise.all([store.membres(), store.allProg(), store.banque()]); }
@@ -443,11 +453,52 @@ async function parentHome() {
   <section><div class="wrap"><div class="kids">${R.map(carteEnfant).join('')}</div>
   <p class="note" style="margin-top:22px">Mis à jour à chaque séance. Les enfants savent que vous voyez leur régularité et leurs chapitres ; leurs réponses écrites ne sont pas enregistrées.</p></div></section>`;
   $('#acc').onclick = () => accountScreen(parentHome);
+  app.querySelectorAll('[data-test]').forEach(b => b.onclick = () => { const r = R.find(x => x.m.user_id === b.dataset.test); blancStart(r); });
   app.querySelectorAll('[data-copy]').forEach(b => b.onclick = async () => {
     const r = R.find(x => x.m.user_id === b.dataset.copy); const txt = texteSynthese(r);
     try { await navigator.clipboard.writeText(txt); toast('Synthèse copiée : vous pouvez la coller dans un message.'); }
     catch (e) { window.prompt('Copiez la synthèse :', txt); }
   });
+}
+
+/* =====================================================================
+   Test à blanc (parents) : répondre aux questions d'un enfant sans rien
+   enregistrer, et noter des remarques sur les questions douteuses
+   ===================================================================== */
+const RK = () => 'declic-remarques-' + me.user_id;
+function remarques() { try { return JSON.parse(localStorage.getItem(RK()) || '{}'); } catch (e) { return {}; } }
+function signaler(q) {
+  const all = remarques(), prev = all[q.id] ? all[q.id].txt : '';
+  const txt = window.prompt('Qu\'est-ce qui ne va pas dans cette question ? (réponse discutable, formulation, hors programme…)', prev);
+  if (txt === null) return;
+  if (txt.trim()) all[q.id] = { txt: txt.trim(), q: plain(q), profil: q.profil, d: today() }; else delete all[q.id];
+  try { localStorage.setItem(RK(), JSON.stringify(all)); } catch (e) {}
+  const b = $('#sig'); if (b) b.textContent = all[q.id] ? 'Remarque notée ✓' : 'Signaler cette question';
+}
+function blancStart(r) {
+  BLANC = { enfant: r.m };
+  bank = r.Qs; chap = r.C; st = blank(); A = analyse(st, bank, chap);
+  blancMenu();
+}
+function blancMenu() {
+  const n = BLANC.enfant.prenom, rem = Object.entries(remarques()).filter(([, v]) => v.profil === BLANC.enfant.profil);
+  const groups = [...new Set(chap.filter(c => A.chStat(c)).map(c => c.prof || ''))];
+  app.innerHTML = `<header class="top"><div class="wrap"><div class="brand"><div class="logo">DECL<b>I</b>C</div><button class="who" id="bk">Retour à l'espace parents</button></div>
+  <div class="hero" style="grid-template-columns:1fr"><div><h1>Test à blanc · questions ${esc(de(n))}</h1><p>Vous répondez aux mêmes questions, avec les mêmes corrections. Rien n'est enregistré : la progression ${esc(de(n))} n'est pas touchée. Une question vous semble fausse ou mal posée ? Bouton « Signaler cette question ».</p>
+  <div class="go"><button class="b1" id="t10">10 questions au hasard</button></div></div></div></div></header>
+  <section><div class="wrap"><h2>Par chapitre</h2><p class="sub">${bank.length} questions. Un chapitre se parcourt en entier.</p>
+  ${groups.map(pr => { const cs = chap.filter(c => (c.prof || '') === pr && A.chStat(c)); return `<div class="prof"><h3>${esc(pr || 'Chapitres')} ${cs[0].format ? `<small>format d'examen : ${esc(cs[0].format)}</small>` : ''}</h3><div class="chs">${cs.map(c => { const s = A.chStat(c); return `<div class="ch" style="grid-template-columns:minmax(0,1fr) auto"><div><div class="n">${esc(c.nom)}</div><div class="st">${s.n} question${s.n > 1 ? 's' : ''}${s.seen ? ` · ${s.seen} faite${s.seen > 1 ? 's' : ''} pendant ce test` : ''}</div></div><button class="bg" data-c="${esc(c.id)}">Parcourir</button></div>`; }).join('')}</div></div>`; }).join('')}
+  </div></section>
+  <section style="padding-top:0"><div class="wrap"><h2>Vos remarques (${rem.length})</h2>
+  ${rem.length ? `<div class="pts">${rem.map(([id, v]) => `<div class="pt">${esc(v.q)}<small>${esc(v.txt)} · ${esc(id)}</small></div>`).join('')}</div>
+  <div class="act"><button class="bg" id="cprem">Copier mes remarques</button></div><p class="note">Collez-les dans la conversation avec Claude pour corriger les questions.</p>`
+  : '<p class="sub">Aucune pour l\'instant. Elles restent sur cet appareil.</p>'}</div></section>`;
+  $('#bk').onclick = parentHome; $('#t10').onclick = () => start('tout');
+  app.querySelectorAll('[data-c]').forEach(b => b.onclick = () => start('chap', b.dataset.c));
+  const c = $('#cprem'); if (c) c.onclick = async () => {
+    const txt = `Remarques sur les questions DECLIC ${de(n)} :\n` + rem.map(([id, v]) => `- [${id}] ${v.q}\n  → ${v.txt}`).join('\n');
+    try { await navigator.clipboard.writeText(txt); toast('Remarques copiées.'); } catch (e) { window.prompt('Copiez vos remarques :', txt); }
+  };
 }
 
 /* =====================================================================

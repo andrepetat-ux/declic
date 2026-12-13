@@ -4,6 +4,7 @@ Application de révision familiale : des séances de dix questions tirées des c
 
 - **Chaque enfant** a son compte (e-mail + mot de passe) et ne voit que sa propre progression.
 - **Les parents** ont un compte « parent » : ils voient la régularité, les chapitres maîtrisés ou à retravailler et les notions qui coincent, pour chaque enfant. Ils ne peuvent rien modifier.
+- **Test à blanc** : depuis l'espace parents, un parent peut répondre aux questions de chaque enfant (au hasard ou chapitre par chapitre) sans que rien ne soit enregistré, et signaler une question douteuse. Les remarques restent sur l'appareil et se copient en un clic.
 - Ces règles sont appliquées **par la base de données** (Supabase, règles « Row Level Security ») : elles tiennent même si quelqu'un trafique la page.
 - **Les questions de cours ne sont pas dans ce dépôt** : elles sont stockées dans la base, lisibles seulement par les comptes de la famille. Le dépôt peut donc être public sans exposer les cours.
 
