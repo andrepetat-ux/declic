@@ -10,5 +10,5 @@
 // =====================================================================
 window.DECLIC_CONFIG = {
   supabaseUrl: 'https://ebkdjetzfikfrbxrbixg.supabase.co/rest/v1/',
-  supabaseKey: 'VOTRE-CLE-PUBLIQUE'
+  supabaseKey: 'sb_publishable_1ftXudEuPZiQXPZSWPfIdg_0G-S9q2g'
 };
