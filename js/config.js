@@ -9,6 +9,6 @@
 // démonstration (données fictives, enregistrées sur l'appareil).
 // =====================================================================
 window.DECLIC_CONFIG = {
-  supabaseUrl: 'https://ebkdjetzfikfrbxrbixg.supabase.co/rest/v1/',
+  supabaseUrl: 'https://ebkdjetzfikfrbxrbixg.supabase.co',
   supabaseKey: 'sb_publishable_1ftXudEuPZiQXPZSWPfIdg_0G-S9q2g'
 };
