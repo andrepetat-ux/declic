@@ -9,6 +9,6 @@
 // démonstration (données fictives, enregistrées sur l'appareil).
 // =====================================================================
 window.DECLIC_CONFIG = {
-  supabaseUrl: 'https://VOTRE-PROJET.supabase.co',
+  supabaseUrl: 'https://ebkdjetzfikfrbxrbixg.supabase.co/rest/v1/',
   supabaseKey: 'VOTRE-CLE-PUBLIQUE'
 };
