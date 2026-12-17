@@ -393,6 +393,9 @@ function enfantResume(m, data, lots) {
     actifs7: a.joursActifs(7), actifs14: a.joursActifs(14), serie: a.serie(),
     pct: a.pctTot(), vues: a.vues(), prio: a.prio(),
     seances7: sem.length, questions7: s.hist.filter(h => daysBetween(h.d, today()) < 7).length,
+    reussite: (() => { let n = 0, ok = 0; for (const q of Qs) { const x = s.q[q.id]; if (x) { n += x.n || 0; ok += x.ok || 0; } } return { n, ok, pct: n ? Math.round(100 * ok / n) : null }; })(),
+    parChap: chs.filter(x => x.s.seen).map(x => { let n = 0, ok = 0; for (const q of Qs.filter(q => q.ch === x.c.id)) { const y = s.q[q.id]; if (y) { n += y.n || 0; ok += y.ok || 0; } } return { c: x.c, st: x.s, n, ok, pct: n ? Math.round(100 * ok / n) : 0 }; }),
+    seancesRec: (s.seances || []).slice(-8).reverse(),
     maitrises: chs.filter(x => x.s.cls === 'm'), aRevoir: chs.filter(x => x.s.cls === 'k').sort((x, y) => y.s.ko - x.s.ko), pasVus: chs.filter(x => !x.s.seen),
     erreurs: a.errors()
   };
@@ -415,7 +418,9 @@ function texteSynthese(r) {
   if (!r.nbQ) { L.push('Cours pas encore chargés.'); return L.join('\n'); }
   L.push(`Régularité : ${r.actifs7} jour(s) actif(s) sur les 7 derniers, ${r.seances7} séance(s), ${r.questions7} questions. Série en cours : ${r.serie} jour(s).`);
   L.push(`Dernière séance : ${r.last ? depuis(r.last) : 'aucune'}.`);
-  L.push(`Maîtrise globale ${r.ues.join(', ')} : ${r.pct} % (${r.vues}/${r.nbQ} questions vues).`);
+  L.push(`Réussite sur les questions répondues : ${r.reussite.pct ?? 0} % (${r.reussite.ok}/${r.reussite.n} réponses justes).`);
+  L.push(`Maîtrise globale ${r.ues.join(', ')} : ${r.pct} % ; ${r.vues}/${r.nbQ} questions vues (${r.nbQ ? Math.round(100 * r.vues / r.nbQ) : 0} % réalisé).`);
+  for (const x of r.parChap) L.push(`  · ${x.c.nom} : ${x.pct} % de réussite (${x.ok}/${x.n}), ${x.st.seen}/${x.st.n} vues.`);
   if (r.prio.n) L.push(`Priorité partiel : ${r.prio.ok}/${r.prio.n} acquises.`);
   L.push(`Chapitres maîtrisés : ${r.maitrises.map(x => x.c.nom).join(' ; ') || 'aucun pour l\'instant'}.`);
   L.push(`À retravailler : ${r.aRevoir.map(x => x.c.nom).join(' ; ') || 'rien de particulier'}.`);
@@ -431,8 +436,10 @@ function carteEnfant(r) {
   const pts = r.erreurs.slice(0, 6).map(q => { const c = r.C.find(x => x.id === q.ch) || {}; return `<div class="pt">${esc(plain(q))}<small>${esc([c.prof, c.nom].filter(Boolean).join(' · '))}${q.e ? ' — ' + esc(q.e) : ''}</small></div>`; }).join('');
   return `<article class="kid">${head}
   <p class="note" style="margin:6px 0 0">Dernière séance : <b>${esc(depuis(r.last))}</b></p>
-  <div class="kstats"><div class="kstat"><b>${r.actifs7}/7</b><span>jours actifs cette semaine</span></div><div class="kstat"><b>${r.serie}</b><span>jour${r.serie > 1 ? 's' : ''} de suite</span></div><div class="kstat"><b>${r.pct}%</b><span>maîtrise globale (${r.vues}/${r.nbQ} vues)</span></div><div class="kstat"><b>${r.prio.ok}/${r.prio.n}</b><span>priorités partiel acquises</span></div></div>
+  <div class="kstats"><div class="kstat"><b>${r.actifs7}/7</b><span>jours actifs cette semaine</span></div><div class="kstat"><b>${r.serie}</b><span>jour${r.serie > 1 ? 's' : ''} de suite</span></div><div class="kstat"><b>${r.reussite.pct ?? '–'}${r.reussite.pct === null ? '' : '%'}</b><span>de réussite sur les questions répondues (${r.reussite.ok}/${r.reussite.n})</span></div><div class="kstat"><b>${r.pct}%</b><span>maîtrise globale · ${r.vues}/${r.nbQ} questions vues (${r.nbQ ? Math.round(100 * r.vues / r.nbQ) : 0} % réalisé)</span></div><div class="kstat"><b>${r.prio.ok}/${r.prio.n}</b><span>priorités partiel acquises</span></div></div>
   <div class="blk"><h4>Régularité sur 14 jours</h4><div class="days" role="img" aria-label="${r.actifs14} jours actifs sur 14">${days.join('')}</div></div>
+  <details open><summary>Détail par questionnaire réalisé (${r.parChap.length})</summary><div class="pts">${r.parChap.map(x => `<div class="pt"><div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap"><b>${esc(x.c.nom)}</b><span class="tag ${x.pct >= 70 ? 'm' : x.pct < 50 ? 'k' : ''}">${x.pct} % de réussite</span></div><small>${esc(x.c.prof || '')} · ${x.ok} bonne${x.ok > 1 ? 's' : ''} réponse${x.ok > 1 ? 's' : ''} sur ${x.n} · ${x.st.seen}/${x.st.n} questions vues (réalisation ${Math.round(100 * x.st.seen / x.st.n)} %)</small></div>`).join('')}</div>
+  ${r.seancesRec.length ? `<h4 style="margin-top:12px">Dernières séances</h4><div class="chips">${r.seancesRec.map(x => `<span class="tag">${esc(new Date(x.d + 'T12:00').toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' }))} · ${x.ok}/${x.n} (${x.n ? Math.round(100 * x.ok / x.n) : 0} %)</span>`).join('')}</div>` : ''}</details>
   <div class="blk"><h4>Chapitres maîtrisés (${r.maitrises.length})</h4><div class="chips">${r.maitrises.map(x => chip(x, 'm')).join('') || '<span class="note">Pas encore : ça viendra avec la répétition.</span>'}</div></div>
   <div class="blk"><h4>À retravailler (${r.aRevoir.length})</h4><div class="chips">${r.aRevoir.map(x => chip(x, 'k')).join('') || '<span class="note">Rien en souffrance.</span>'}</div></div>
   ${r.pasVus.length ? `<p class="note">${r.pasVus.length} chapitre${r.pasVus.length > 1 ? 's' : ''} pas encore abordé${r.pasVus.length > 1 ? 's' : ''} sur ${r.chs.length}.</p>` : ''}
