@@ -3,7 +3,7 @@
    ouverture avec du réseau, ils sont remis à jour en arrière-plan.
    Les données (progression, questions) ne passent pas par ici : elles sont
    gardées par l'application elle-même et envoyées au retour du réseau. */
-const CACHE = 'declic-v5';
+const CACHE = 'declic-v6';
 const FICHIERS = ['./', 'index.html', 'css/style.css', 'js/config.js', 'js/demo-banque.js', 'js/planning.js', 'js/app.js', 'vendor/supabase-2.120.0.js', 'manifest.webmanifest', 'icon.svg', 'icon-180.png', 'icon-512.png'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(FICHIERS)).then(() => self.skipWaiting())); });
 self.addEventListener('activate', e => { e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim())); });

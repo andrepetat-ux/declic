@@ -203,6 +203,7 @@ async function enter(uid) {
   LOTS = lots;
   if (me.role === 'parent') { ({ chap, bank } = buildBank(lots)); return parentHome(); }
   await loadMine();
+  if (nommerCours()) save();
   if (horsLigne) setOffline(true);
   rebuild();
   home();
@@ -229,6 +230,23 @@ function banqueActive() {
     if (l.length >= SESSION) return l;
   }
   return act;
+}
+/* Noms des cours : un lot de la banque peut fournir { "cours": { "UE15": ["titre du cours 1", …] } } dans l'ordre du programme.
+   On remplit seulement les cours encore sans nom (ou « Cours N ») : ce qu'a déjà coché l'enfant ne bouge pas,
+   et un nom qu'il a tapé lui-même (Planning > Épreuves > Modifier) n'est jamais écrasé. */
+function nommerCours() {
+  if (!st || !st.plan) return false;
+  const noms = {};
+  for (const l of LOTS) if (l.profil === me.profil && l.contenu && l.contenu.cours) for (const [u, t] of Object.entries(l.contenu.cours)) if (Array.isArray(t)) noms[normUe(u)] = t;
+  let maj = false;
+  for (const E of st.plan.examens || []) {
+    const t = noms[normUe(E.ue || E.nom)], n = +E.nbCours || 0; if (!t || !n) continue;
+    const c = Array.isArray(E.cours) ? E.cours.slice() : [];
+    for (let k = 0; k < n && k < t.length; k++) if (t[k] && !c.includes(String(t[k])) && (!c[k] || /^cours \d+$/i.test(String(c[k]).trim()))) { c[k] = String(t[k]); maj = true; }
+    for (let k = 0; k < c.length; k++) if (!c[k]) c[k] = `Cours ${k + 1}`;   // pas de trou dans la liste (édition une ligne par cours)
+    E.cours = c;
+  }
+  return maj;
 }
 const modelePlanning = () => { const l = LOTS.find(l => l.profil === me.profil && l.contenu && l.contenu.planning); return l ? l.contenu.planning : null; };
 
@@ -546,7 +564,7 @@ function importerPlanning() {
   const tpl = JSON.parse(JSON.stringify(modelePlanning()));
   const fait = (st.plan && st.plan.fait) || {};
   st.plan = Object.assign(PL.blankPlan(today()), tpl, { fait });
-  save(); toast('Planning importé. Tu peux tout modifier dans « Planning ».');
+  nommerCours(); save(); toast('Planning importé. Tu peux tout modifier dans « Planning ».');
 }
 function blocPlanning() {
   if (planVide() && (!st.plan || modelePlanning())) {
@@ -616,7 +634,7 @@ function formExam(E) {
   <label class="field"><span>Code pour relier les questions DECLIC (ex. UE18)</span><input name="ue" value="${esc(E.ue || '')}"></label>
   <label class="field"><span>Ordre d'apprentissage (1 = en premier)</span><input name="ordre" type="number" min="1" max="20" value="${esc(E.ordre ?? '')}"></label>
   <label class="field"><span>Préparation en heures (épreuve sans cours)</span><input name="prepa" type="number" step="0.5" min="0" value="${esc(E.prepa ?? '')}"></label>
-  <label class="field"><span>Noms des cours, un par ligne (facultatif)</span><textarea name="cours" rows="4">${esc((E.cours || []).join('\n'))}</textarea></label>
+  <label class="field"><span>Noms des cours, un par ligne, dans l'ordre (DECLIC met les titres des cours reçus ; si l'ordre est faux, déplace les lignes : une coche « appris » reste sur sa ligne)</span><textarea name="cours" rows="4">${esc((E.cours || []).join('\n'))}</textarea></label>
   </details>
   <div class="act"><button class="b1">${E.id ? 'Enregistrer' : 'Ajouter l\'épreuve'}</button>${E.id ? `<button type="button" class="bg" data-delex="${esc(E.id)}">Supprimer</button>` : ''}</div></form>`;
 }
