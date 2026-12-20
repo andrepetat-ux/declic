@@ -486,8 +486,16 @@ function libelleFait(id) {
   if (b) return `${nom} · ${coursNom(E, +a)} · ${b[0] === 'a' ? '1er passage' : b[0] === 'p' ? '2e passage' : 'rappel'}`;
   return `${nom} · ${a[0] === 'b' ? 'examen blanc' : a[0] === 'v' ? 'veille' : 'préparation'}`;
 }
+const planVide = () => !st.plan || !(st.plan.examens || []).length;
+/* Importer le planning préparé : remplace épreuves, contraintes et réglages, garde les tâches déjà cochées */
+function importerPlanning() {
+  const tpl = JSON.parse(JSON.stringify(modelePlanning()));
+  const fait = (st.plan && st.plan.fait) || {};
+  st.plan = Object.assign(PL.blankPlan(today()), tpl, { fait });
+  save(); toast('Planning importé. Tu peux tout modifier dans « Planning ».');
+}
 function blocPlanning() {
-  if (!st.plan) {
+  if (planVide() && (!st.plan || modelePlanning())) {
     const tpl = modelePlanning();
     return `<section class="planz"><div class="wrap"><div class="empty" style="margin-top:0"><h2>Mon planning de révisions</h2>
     ${tpl ? `<p class="sub">Ton planning est prêt : ${tpl.examens.length} épreuves, avec tes déplacements. DECLIC calcule le temps de révision de chaque épreuve, répartit les cours selon la méthode des J et réajuste tout quand quelque chose change.</p><div class="go"><button class="b1" id="pImp">Importer mon planning</button><button class="bg" id="pNew">Partir d'un planning vide</button></div>`
@@ -519,8 +527,8 @@ function marquer(id, ok) {
 }
 function bindPlanning() {
   const on = (sel, f) => { const b = $(sel); if (b) b.onclick = f; };
-  on('#pImp', () => { const tpl = modelePlanning(); st.plan = Object.assign(PL.blankPlan(today()), JSON.parse(JSON.stringify(tpl)), { fait: {} }); save(); toast('Planning importé. Tu peux tout modifier dans « Planning ».'); rerender(); });
-  on('#pNew', () => { st.plan = PL.blankPlan(today()); save(); planningScreen('examens'); });
+  on('#pImp', () => { importerPlanning(); rerender(); });
+  on('#pNew', () => { if (!st.plan) { st.plan = PL.blankPlan(today()); save(); } planningScreen('examens'); });
   on('#pAll', () => planningScreen('jours'));
   app.querySelectorAll('[data-ok]').forEach(b => b.onclick = () => marquer(b.dataset.ok, true));
   app.querySelectorAll('[data-ko]').forEach(b => b.onclick = () => marquer(b.dataset.ko, false));
@@ -528,7 +536,7 @@ function bindPlanning() {
   app.querySelectorAll('[data-quiz]').forEach(b => b.onclick = () => start('ue', b.dataset.quiz));
 }
 /* Bouton « Supprimer » en deux temps, sans fenêtre de confirmation */
-function armer(b, f) { b.onclick = () => { if (b.dataset.arm) return f(); b.dataset.arm = '1'; b.textContent = 'Confirmer la suppression'; b.classList.add('danger'); }; }
+function armer(b, f, txt) { b.onclick = () => { if (b.dataset.arm) return f(); b.dataset.arm = '1'; b.textContent = txt || 'Confirmer la suppression'; b.classList.add('danger'); }; }
 const num = v => (v === '' || v == null ? null : Number(String(v).replace(',', '.')));
 
 function formExam(E) {
@@ -558,7 +566,7 @@ function formContrainte(C) {
   <div class="act"><button class="b1">${C.id ? 'Enregistrer' : 'Ajouter'}</button>${C.id ? `<button type="button" class="bg" data-delc="${esc(C.id)}">Supprimer</button>` : ''}</div></form>`;
 }
 function planningScreen(tab) {
-  if (!st.plan) { st.plan = PL.blankPlan(today()); save(); tab = 'examens'; }
+  if (!st.plan) { st.plan = PL.blankPlan(today()); save(); tab = modelePlanning() ? 'reglages' : 'examens'; }
   CUR = () => planningScreen(tab);
   const P = st.plan, R = computePlan(); TMAP = {};
   const fut = R.examens.filter(x => !x.passe);
@@ -595,13 +603,14 @@ function planningScreen(tab) {
     <p><b>Le bon endroit pour chaque tâche.</b> Les rappels passent d'abord sur les trajets (audio, flashcards, quiz DECLIC), jamais de lecture en voiture. Le bureau sert aux fiches, annales et examens blancs.</p>
     <p><b>Tout se réajuste.</b> Le calcul repart chaque jour d'aujourd'hui : une tâche non faite est replanifiée, une contrainte ajoutée redistribue tout. Si le temps manque, DECLIC réduit d'abord les 2e passages et te le dit, sans jamais sacrifier le 1er passage d'un cours.</p>
     <p><b>Durée proposée.</b> Environ 1 h de 1er passage par cours, 4 rappels de 12 min et 40 min de 2e passage (plus ou moins selon l'importance), moins si les quiz DECLIC montrent que c'est déjà maîtrisé. Tu peux la changer pour chaque épreuve.</p></article>
+    ${modelePlanning() ? `<article class="kid"><h3>Planning préparé pour toi</h3><p class="sub">${modelePlanning().examens.length} épreuves et ${(modelePlanning().contraintes || []).length} contraintes, prêtes à l'emploi. ${planVide() ? '' : 'L\'importer remplace tes épreuves, contraintes et réglages actuels ; les tâches déjà cochées sont gardées.'}</p><div class="act"><button class="b1" id="pImp2">Importer le planning préparé</button></div></article>` : ''}
     <article class="kid"><h3>Recommencer</h3><p class="sub">Efface le planning (épreuves, contraintes et tâches cochées). Tes quiz et flashcards sont conservés.</p><div class="act"><button class="bg" id="pDel">Effacer mon planning</button></div></article>`;
   }
   const b = R.bilan;
   app.innerHTML = `<header class="top"><div class="wrap">${topBar(me.prenom + ' · mon compte', 'plan')}
   <div class="hero" style="grid-template-columns:1fr"><div><h1>Mon planning de révisions</h1><p>${fut.length ? `${fut.length} épreuve${fut.length > 1 ? 's' : ''} jusqu'au ${esc(fmtD(fut[fut.length - 1].E.date, true))}. Prévu : ${fmtH(b.planBureau)} de bureau sur ${fmtH(b.capBureau)} disponibles${b.capMobile ? `, et ${fmtH(b.capMobile)} de trajets pour l'audio et DECLIC` : ''}.` : 'Ajoute tes épreuves pour commencer.'}</p></div></div></div></header>
   <nav class="tabs"><div class="wrap">${tabs.map(([k, l]) => `<button class="${k === tab ? 'on' : ''}" data-tab="${k}">${l}</button>`).join('')}</div></nav>
-  <section><div class="wrap">${R.alertes.length && tab !== 'examens' ? `<div class="alerte">${R.alertes.map(a => `<p>${esc(a)}</p>`).join('')}<p class="note" style="margin-bottom:0">Pistes : ajouter des heures dans une journée, baisser la marge, choisir toi-même le temps d'une épreuve, ou cibler les chapitres « priorité partiel ».</p></div>` : ''}${body}</div></section>`;
+  <section><div class="wrap">${planVide() && modelePlanning() && tab !== 'reglages' ? `<div class="alerte"><p>Un planning a été préparé pour toi (${modelePlanning().examens.length} épreuves).</p><div class="act" style="margin-top:6px"><button class="b1 sm" id="pImp">Importer mon planning</button></div></div>` : ''}${R.alertes.length && tab !== 'examens' ? `<div class="alerte">${R.alertes.map(a => `<p>${esc(a)}</p>`).join('')}<p class="note" style="margin-bottom:0">Pistes : ajouter des heures dans une journée, baisser la marge, choisir toi-même le temps d'une épreuve, ou cibler les chapitres « priorité partiel ».</p></div>` : ''}${body}</div></section>`;
   bindTop(CUR); bindPlanning();
   app.querySelectorAll('[data-tab]').forEach(x => x.onclick = () => planningScreen(x.dataset.tab));
   app.querySelectorAll('form[data-exam]').forEach(f => f.onsubmit = ev => {
@@ -624,6 +633,7 @@ function planningScreen(tab) {
   });
   app.querySelectorAll('[data-delc]').forEach(x => armer(x, () => { P.contraintes = P.contraintes.filter(C => C.id !== x.dataset.delc); save(); planningScreen('contraintes'); }));
   const fr = $('#fReg'); if (fr) fr.onsubmit = ev => { ev.preventDefault(); const v = Object.fromEntries(new FormData(fr)); P.heuresJour = num(v.heuresJour) ?? 8; P.heuresExamen = num(v.heuresExamen) ?? 2; P.marge = num(v.marge) ?? 15; save(); toast('Réglages enregistrés.'); planningScreen('reglages'); };
+  const pi = $('#pImp2'); if (pi) { const go = () => { importerPlanning(); planningScreen('jours'); }; if (planVide()) pi.onclick = go; else armer(pi, go, 'Confirmer : remplacer mon planning'); }
   const pd = $('#pDel'); if (pd) armer(pd, () => { st.plan = null; save(); dash(); });
 }
 
