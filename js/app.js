@@ -832,7 +832,9 @@ function enfantResume(m, data, lots) {
     pct: a.pctTot(), vues: a.vues(), prio: a.prio(),
     seances7: sem.length, questions7: s.hist.filter(h => daysBetween(h.d, today()) < 7).length,
     reussite: (() => { let n = 0, ok = 0; for (const q of Qs) { const x = s.q[q.id]; if (x) { n += x.n || 0; ok += x.ok || 0; } } return { n, ok, pct: n ? Math.round(100 * ok / n) : null }; })(),
-    parChap: chs.filter(x => x.s.seen).map(x => { let n = 0, ok = 0; for (const q of Qs.filter(q => q.ch === x.c.id)) { const y = s.q[q.id]; if (y) { n += y.n || 0; ok += y.ok || 0; } } return { c: x.c, st: x.s, n, ok, pct: n ? Math.round(100 * ok / n) : 0 }; }),
+    parChap: chs.filter(x => x.s.seen).map(x => { let n = 0, ok = 0; for (const q of Qs.filter(q => q.ch === x.c.id)) { const y = s.q[q.id]; if (y) { n += y.n || 0; ok += y.ok || 0; } } const q0 = Qs.find(q => q.ch === x.c.id); return { c: x.c, st: x.s, n, ok, pct: n ? Math.round(100 * ok / n) : 0, ue: (q0 && q0.ue) || 'Autres' }; }),
+    note: noteSur20(Qs, s.q),
+    noteUe: u => noteSur20(Qs.filter(q => q.ue && normUe(q.ue) === normUe(u)), s.q),
     seancesRec: (s.seances || []).slice(-8).reverse(),
     maitrises: chs.filter(x => x.s.cls === 'm'), aRevoir: chs.filter(x => x.s.cls === 'k').sort((x, y) => y.s.ko - x.s.ko), pasVus: chs.filter(x => !x.s.seen),
     erreurs: a.errors(),
@@ -846,7 +848,7 @@ function planParent(r) {
   if (!fut.length && !finis.length) return '';
   const faits = Object.values(r.s.plan.fait || {}).filter(v => v.d === today() && !v.avant).length;
   const prevues = j && j.d === today() ? j.taches.filter(t => t.kind !== 'l').length : 0;
-  return `<div class="blk"><h4>Planning de révisions</h4><div class="pts">${fut.map(x => `<div class="pt"><div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap"><b>${esc(x.E.nom)}</b><span>${esc(fmtD(x.E.date))} · ${x.jour ? 'aujourd\'hui' : 'J-' + x.jours}</span></div><div class="bar" style="margin-top:6px"><i style="width:${x.pret}%"></i></div><small>Prêt à ${x.pret} %${x.alertes.length ? ' · temps serré' : ''}</small></div>`).join('')}</div>
+  return `<div class="blk"><h4>Planning de révisions</h4><div class="pts">${fut.map(x => `<div class="pt"><div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap"><b>${esc(x.E.nom)}</b><span>${esc(fmtD(x.E.date))} · ${x.jour ? 'aujourd\'hui' : 'J-' + x.jours}</span></div><div class="bar" style="margin-top:6px"><i style="width:${x.pret}%"></i></div><small>Prêt à ${x.pret} %${x.alertes.length ? ' · temps serré' : ''}${(() => { const n = r.noteUe(x.E.ue || x.E.nom); return n.n ? ` · note ${fmtNote(n.note)}/20 sur ${n.n} question${n.n > 1 ? 's' : ''}` : ''; })()}</small></div>`).join('')}</div>
   ${finis.length ? `<p class="note">Terminées : ${finis.map(x => esc(x.E.nom) + (x.E.ressenti ? ` (${esc(x.E.ressenti.toLowerCase())}${x.E.noteObtenue ? ', ' + esc(x.E.noteObtenue) : ''})` : x.E.noteObtenue ? ` (${esc(x.E.noteObtenue)})` : '')).join(' · ')}.</p>` : ''}
   <p class="note">Aujourd'hui : ${faits} tâche${faits > 1 ? 's' : ''} cochée${faits > 1 ? 's' : ''}${prevues ? `, ${prevues} encore prévue${prevues > 1 ? 's' : ''}` : ''}.</p></div>`;
 }
@@ -870,7 +872,11 @@ function texteSynthese(r) {
   L.push(`Dernière séance : ${r.last ? depuis(r.last) : 'aucune'}.`);
   L.push(`Réussite sur les questions répondues : ${r.reussite.pct ?? 0} % (${r.reussite.ok}/${r.reussite.n} réponses justes).`);
   L.push(`Maîtrise globale ${r.ues.join(', ')} : ${r.pct} % ; ${r.vues}/${r.nbQ} questions vues (${r.nbQ ? Math.round(100 * r.vues / r.nbQ) : 0} % réalisé).`);
-  for (const x of r.parChap) L.push(`  · ${x.c.nom} : ${x.st.note != null ? `note ${fmtNote(x.st.note)}/20, ` : ''}${x.pct} % de réussite (${x.ok}/${x.n}), ${x.st.seen}/${x.st.n} vues.`);
+  if (r.note.n) L.push(`Note actuelle : ${fmtNote(r.note.note)}/20 sur ${r.note.n} questions répondues.`);
+  for (const u of [...new Set(r.parChap.map(x => x.ue))]) {
+    const nu = r.noteUe(u); L.push(`${u}${nu.n ? ` : note ${fmtNote(nu.note)}/20 sur ${nu.n} questions` : ''}`);
+    for (const x of r.parChap.filter(x => x.ue === u)) L.push(`  · ${x.c.nom} : ${x.st.note != null ? `note ${fmtNote(x.st.note)}/20, ` : ''}${x.st.seen}/${x.st.n} vues (toutes tentatives ${x.ok}/${x.n}).`);
+  }
   if (r.prio.n) L.push(`Priorité partiel : ${r.prio.ok}/${r.prio.n} acquises.`);
   L.push(`Chapitres maîtrisés : ${r.maitrises.map(x => x.c.nom).join(' ; ') || 'aucun pour l\'instant'}.`);
   L.push(`À retravailler : ${r.aRevoir.map(x => x.c.nom).join(' ; ') || 'rien de particulier'}.`);
@@ -887,10 +893,12 @@ function carteEnfant(r) {
   const pts = r.erreurs.slice(0, 6).map(q => { const c = r.C.find(x => x.id === q.ch) || {}; return `<div class="pt">${esc(plain(q))}<small>${esc([c.prof, c.nom].filter(Boolean).join(' · '))}${q.e ? ' — ' + esc(q.e) : ''}</small></div>`; }).join('');
   return `<article class="kid">${head}
   <p class="note" style="margin:6px 0 0">Dernière séance : <b>${esc(depuis(r.last))}</b></p>
-  <div class="kstats"><div class="kstat"><b>${r.actifs7}/7</b><span>jours actifs cette semaine</span></div><div class="kstat"><b>${r.serie}</b><span>jour${r.serie > 1 ? 's' : ''} de suite</span></div><div class="kstat"><b>${r.reussite.pct ?? '–'}${r.reussite.pct === null ? '' : '%'}</b><span>de réussite sur les questions répondues (${r.reussite.ok}/${r.reussite.n})</span></div><div class="kstat"><b>${r.pct}%</b><span>maîtrise globale · ${r.vues}/${r.nbQ} questions vues (${r.nbQ ? Math.round(100 * r.vues / r.nbQ) : 0} % réalisé)</span></div><div class="kstat"><b>${r.prio.ok}/${r.prio.n}</b><span>priorités partiel acquises</span></div></div>
+  <div class="kstats"><div class="kstat"><b>${r.actifs7}/7</b><span>jours actifs cette semaine</span></div><div class="kstat"><b>${r.serie}</b><span>jour${r.serie > 1 ? 's' : ''} de suite</span></div><div class="kstat"><b>${r.note.note == null ? '–' : fmtNote(r.note.note) + '/20'}</b><span>note actuelle sur ${r.note.n} question${r.note.n > 1 ? 's' : ''} répondue${r.note.n > 1 ? 's' : ''} · toutes tentatives : ${r.reussite.pct ?? 0} % justes (${r.reussite.ok}/${r.reussite.n})</span></div><div class="kstat"><b>${r.pct}%</b><span>maîtrise globale · ${r.vues}/${r.nbQ} questions vues (${r.nbQ ? Math.round(100 * r.vues / r.nbQ) : 0} % réalisé)</span></div><div class="kstat"><b>${r.prio.ok}/${r.prio.n}</b><span>priorités partiel acquises</span></div></div>
   ${planParent(r)}
   <div class="blk"><h4>Régularité sur 14 jours</h4><div class="days" role="img" aria-label="${r.actifs14} jours actifs sur 14">${days.join('')}</div></div>
-  <details open><summary>Détail par questionnaire réalisé (${r.parChap.length})</summary><div class="pts">${r.parChap.map(x => `<div class="pt"><div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap"><b>${esc(x.c.nom)}</b><span>${noteTag(x.st)} <span class="tag ${x.pct >= 70 ? 'm' : x.pct < 50 ? 'k' : ''}">${x.pct} % de réussite</span></span></div><small>${esc(x.c.prof || '')} · ${x.ok} bonne${x.ok > 1 ? 's' : ''} réponse${x.ok > 1 ? 's' : ''} sur ${x.n} · ${x.st.seen}/${x.st.n} questions vues (réalisation ${Math.round(100 * x.st.seen / x.st.n)} %)</small></div>`).join('')}</div>
+  <details open><summary>Détail par épreuve et par chapitre (${r.parChap.length} chapitre${r.parChap.length > 1 ? 's' : ''} travaillé${r.parChap.length > 1 ? 's' : ''})</summary>
+  <p class="note">Note sur 20 : la dernière réponse à chaque question déjà répondue, donc ce qu'il sait aujourd'hui. « Toutes tentatives » compte aussi les erreurs déjà corrigées : c'est normal qu'il soit plus bas.</p>
+  ${[...new Set(r.parChap.map(x => x.ue))].map(u => { const nu = u === 'Autres' ? noteSur20(r.Qs.filter(q => !q.ue), r.s.q) : r.noteUe(u); const l = r.parChap.filter(x => x.ue === u); return `<div class="ueblk"><div class="ueh"><b>${esc(u)}</b><span>${noteTag(nu)} <small>sur ${nu.n} question${nu.n > 1 ? 's' : ''}</small></span></div><div class="pts">${l.map(x => `<div class="pt"><div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap"><b>${esc(x.c.nom)}</b>${noteTag(x.st)}</div><small>${esc(x.c.prof || '')} · ${x.st.seen}/${x.st.n} questions vues (${Math.round(100 * x.st.seen / x.st.n)} %) · toutes tentatives : ${x.ok} juste${x.ok > 1 ? 's' : ''} sur ${x.n}</small></div>`).join('')}</div></div>`; }).join('')}
   ${r.seancesRec.length ? `<h4 style="margin-top:12px">Dernières séances</h4><div class="chips">${r.seancesRec.map(x => `<span class="tag">${esc(new Date(x.d + 'T12:00').toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' }))} · ${x.ok}/${x.n} (${x.n ? Math.round(100 * x.ok / x.n) : 0} %)</span>`).join('')}</div>` : ''}</details>
   <div class="blk"><h4>Chapitres maîtrisés (${r.maitrises.length})</h4><div class="chips">${r.maitrises.map(x => chip(x, 'm')).join('') || '<span class="note">Pas encore : ça viendra avec la répétition.</span>'}</div></div>
   <div class="blk"><h4>À retravailler (${r.aRevoir.length})</h4><div class="chips">${r.aRevoir.map(x => chip(x, 'k')).join('') || '<span class="note">Rien en souffrance.</span>'}</div></div>
