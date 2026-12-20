@@ -82,7 +82,8 @@ function capacities(P, from, to) {
 function simulate(P, T, c, opt, adv) {
   const fait = P.fait || {};
   const exams = (P.examens || []).filter(E => E && E.id && E.date).slice().sort((a, b) => a.date < b.date ? -1 : a.date > b.date ? 1 : (+b.nbCours || 0) - (+a.nbCours || 0));
-  const futurs = exams.filter(E => E.date > T);
+  const futurs = exams.filter(E => E.date > T && !E.termine);
+  const attente = P.attente || {}, reporte = P.reporte || {}, prio = (P.prio || []).filter(id => !attente[id] && !fait[id + ':a']);
   const last = futurs.length ? futurs[futurs.length - 1].date : T;
   const { days, list } = capacities(P, T, last);
   const marge = Math.max(0, Math.min(60, +P.marge || 0)) / 100;
@@ -99,7 +100,7 @@ function simulate(P, T, c, opt, adv) {
     const p = PR[E.id];
     for (let k = 0; k < p.n; k++) {
       const id = `${E.id}:${k}`, a = fait[id + ':a'];
-      const s = { E, k, id, L: a ? a.d : null, appris: !!a, offs: null, ri: 0, p: null, pOk: true, extra: 0, due: null, deep: !!fait[id + ':p'], deepPlan: null, late: false };
+      const s = { E, k, id, L: a ? a.d : null, appris: !!a, attente: !a && !!attente[id], offs: null, ri: 0, p: null, pOk: true, extra: 0, due: null, deep: !!fait[id + ':p'], deepPlan: null, late: false };
       if (s.L) initRev(s, fait, T);
       C.push(s);
     }
@@ -139,7 +140,7 @@ function simulate(P, T, c, opt, adv) {
     const x = X[E.id], p = x.p;
     const veilleDay = addDays(E.date, -1);
     if (x.veille && days[veilleDay]) resv[veilleDay] = (resv[veilleDay] || 0) + p.veille;
-    let need = C.filter(s => s.E === E && !s.deep).length * p.deep + (x.blanc ? p.blanc : 0);
+    let need = C.filter(s => s.E === E && !s.deep && !s.attente).length * p.deep + (x.blanc ? p.blanc : 0);
     let prepN = x.prep.length;
     let R = E.date;
     for (let d = addDays(E.date, -1); d >= T && (need > 1 || prepN > 0); d = addDays(d, -1)) {
@@ -155,7 +156,7 @@ function simulate(P, T, c, opt, adv) {
 
   // Ordre d'apprentissage choisi par l'enfant (puis date d'examen)
   const ordre = futurs.slice().sort((a, b) => ((+a.ordre || 99) - (+b.ordre || 99)) || (a.date < b.date ? -1 : 1));
-  const learnQ = {}; for (const E of futurs) learnQ[E.id] = C.filter(s => s.E === E && !s.appris);
+  const learnQ = {}; for (const E of futurs) learnQ[E.id] = C.filter(s => s.E === E && !s.appris && !s.attente);
 
   const jours = [];
   for (const day of list) {
@@ -184,7 +185,7 @@ function simulate(P, T, c, opt, adv) {
         if (!fits(p.deep, desk)) break;
         add({ id: s.id + ':p', ex: E.id, k: s.k, kind: 'p', min: p.deep }, 'bureau'); s.deepPlan = d;
       }
-      const toutPasse = C.filter(s => s.E === E).every(s => s.deep || s.deepPlan);
+      const toutPasse = C.filter(s => s.E === E && !s.attente).every(s => s.deep || s.deepPlan);
       if (x.blanc && toutPasse && d < addDays(E.date, -1) && fits(p.blanc, desk)) { add({ id: E.id + ':b', ex: E.id, kind: 'b', min: p.blanc }, 'bureau'); x.blanc = false; }
       else if (x.blanc && toutPasse && d === addDays(E.date, -2) && desk >= p.blanc * 0.5) { add({ id: E.id + ':b', ex: E.id, kind: 'b', min: p.blanc, serre: true }, 'bureau'); x.blanc = false; }
       const ps = x.prep.find(t => !t.plan);
@@ -193,17 +194,24 @@ function simulate(P, T, c, opt, adv) {
     for (const E of futurs) if (d >= release[E.id] && d < E.date) placeEpreuve(E);
     // 4. 1er passage des cours (ordre de l'enfant, sauf urgence)
     for (; !day.sansNouveau;) {
-      const enCours = ordre.filter(E => learnQ[E.id].length && d < E.date);
+      const libre = x => !(reporte[x.id] && reporte[x.id] >= d);   // cours échangé : pas avant le lendemain
+      const enCours = ordre.filter(E => learnQ[E.id].some(libre) && d < E.date);
       if (!enCours.length) break;
       let cible = null;
       for (const E of enCours.slice().sort((a, b) => release[a.id] < release[b.id] ? -1 : 1)) {
         let cap = 0; for (let dd = d; dd < release[E.id]; dd = addDays(dd, 1)) { const y = days[dd]; if (y) cap += Math.max(0, eff(y) - (resv[dd] || 0)); }
         if (learnQ[E.id].length * PR[E.id].learn >= 0.85 * cap) { cible = E; break; }
       }
+      // Cours choisi par l'enfant (bouton « Échanger ») : passe avant tout le reste
+      let choisi = null;
+      while (prio.length && !choisi) { const id = prio[0]; const E = enCours.find(E => learnQ[E.id].some(s => s.id === id)); if (E) { choisi = E; } else prio.shift(); }
+      if (choisi) cible = choisi;
       cible = cible || enCours[0];
       const m = PR[cible.id].learn;
       if (!fits(m, desk)) break;
-      const s = learnQ[cible.id].shift();
+      let s;
+      if (choisi) { const i = learnQ[cible.id].findIndex(x => x.id === prio[0]); s = learnQ[cible.id].splice(i, 1)[0]; prio.shift(); }
+      else { const i = learnQ[cible.id].findIndex(libre); s = learnQ[cible.id].splice(i, 1)[0]; }
       add({ id: s.id + ':a', ex: cible.id, k: s.k, kind: 'a', min: m, tard: d >= release[cible.id] && C.some(z => z.E === cible && z.deepPlan) }, 'bureau');
       s.L = d; s.offs = offsets(d, cible.date); s.ri = 0; s.p = null; s.pOk = true; s.extra = 0; s.due = nextDue(s);
     }
@@ -221,12 +229,12 @@ function simulate(P, T, c, opt, adv) {
     const p = PR[E.id], x = X[E.id];
     let m = 0, rappels = 0;
     m += learnQ[E.id].length * p.learn;
-    m += C.filter(s => s.E === E && !s.deep && !s.deepPlan).length * p.deep;
+    m += C.filter(s => s.E === E && !s.deep && !s.deepPlan && !s.attente).length * p.deep;
     if (x.blanc) m += p.blanc;
     if (x.veille) m += p.veille;
     m += x.prep.filter(t => !t.plan).reduce((a, t) => a + t.min, 0);
     for (const s of C.filter(s => s.E === E && s.due)) rappels++;
-    manque[E.id] = { min: m, rappels, appr: learnQ[E.id].length };
+    manque[E.id] = { min: m, rappels, appr: learnQ[E.id].length, attente: C.filter(s => s.E === E && s.attente).length };
   }
   return { jours, PR, C, X, release, manque, futurs, exams };
 }
@@ -243,7 +251,7 @@ function compute(P, opt) {
   if (c <= 0.45) c = 0.5;
   const fait = P.fait || {};
   const examens = R.exams.map(E => {
-    const p = R.PR[E.id], passe = E.date < T, jour = E.date === T;
+    const p = R.PR[E.id], passe = E.date < T || !!E.termine, jour = E.date === T && !E.termine;
     const n = p.n;
     let pret;
     const ids = Object.keys(fait).filter(id => id.startsWith(E.id + ':'));
@@ -265,6 +273,7 @@ function compute(P, opt) {
     const alertes = [];
     const mq = R.manque[E.id];
     if (mq && mq.min > 1) alertes.push(`${Math.round(mq.min / 6) / 10} h ne rentrent pas avant l'examen${mq.appr ? ` (dont ${mq.appr} cours jamais vu${mq.appr > 1 ? 's' : ''})` : ''}.`);
+    if (mq && mq.attente) alertes.push(`${mq.attente} cours en attente (pas encore disponible${mq.attente > 1 ? 's' : ''}) : ils seront planifiés dès qu'ils arrivent.`);
     const tard = R.jours.find(j => j.taches.some(t => t.ex === E.id && t.kind === 'a' && t.tard));
     if (tard) alertes.push('Le 1er passage des cours finit tard : peu de temps pour les rappels.');
     return { E, p, passe, jour, ideal: p.ideal, propose: p.propose, choisi: +E.heures > 0 ? +E.heures * 60 : null, restant, pret: Math.round(Math.max(0, Math.min(100, pret))), release: R.release[E.id], alertes, jours: daysBetween(T, E.date) };
