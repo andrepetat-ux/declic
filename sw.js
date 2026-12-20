@@ -5,7 +5,7 @@
    plus de 4 s à répondre, la copie du téléphone prend le relais.
    Les données (progression, questions) ne passent pas par ici : elles sont
    gardées par l'application elle-même et envoyées au retour du réseau. */
-const CACHE = 'declic-v7';
+const CACHE = 'declic-v8';
 const FICHIERS = ['./', 'index.html', 'css/style.css', 'js/config.js', 'js/demo-banque.js', 'js/planning.js', 'js/app.js', 'vendor/supabase-2.120.0.js', 'manifest.webmanifest', 'icon.svg', 'icon-180.png', 'icon-512.png'];
 // cache: 'reload' / 'no-cache' : ne jamais reprendre une vieille copie du cache HTTP du navigateur
 // (GitHub Pages autorise 10 min de cache, ce qui faisait garder l'ancienne version après une mise à jour).

@@ -197,3 +197,7 @@ details.kid>summary{font-family:Outfit,Inter,system-ui,sans-serif;font-size:19px
 .lib .prof{margin-top:14px;margin-bottom:8px}
 .tag.note20{font-variant-numeric:tabular-nums}
 .big small{color:#c9d1f0}
+.ueblk{margin-top:12px}
+.ueh{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;border-bottom:2px solid var(--line);padding-bottom:4px}
+.ueh b{font-family:Outfit,Inter,system-ui,sans-serif;font-size:17px}
+.ueh small{color:var(--mut)}
