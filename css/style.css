@@ -166,3 +166,23 @@ button.sm{min-height:36px;padding:6px 12px;font-size:14px}
 details.kid>summary{font-family:Outfit,Inter,system-ui,sans-serif;font-size:19px}
 .kids>.kid+.kid,section .kid+.kid,section .kid+details,section details+.kid{margin-top:12px}
 @media(max-width:520px){.row2{grid-template-columns:1fr}}
+/* impression A4 du planning */
+#print{display:none}
+@media print{
+  @page{size:A4 portrait;margin:10mm}
+  body.impression{background:#fff!important}
+  body.impression>*{display:none!important}
+  body.impression #print{display:block!important;color:#000;background:#fff;font:8.5pt/1.3 Inter,system-ui,sans-serif}
+  #print h1{font-size:15pt;margin:0 0 2mm}
+  #print .pm{margin:1.5mm 0 2.5mm;font-size:8.5pt}
+  #print table{width:100%;border-collapse:collapse}
+  #print th,#print td{border:.3mm solid #999;padding:1mm 1.5mm;vertical-align:top;text-align:left}
+  #print th{background:#eee;font-size:8pt}
+  #print tr{break-inside:avoid}
+  #print td.pd{width:21mm;white-space:nowrap;font-weight:700}
+  #print td.pt2{width:38mm}
+  #print td small{display:block;color:#444;font-size:7.5pt}
+  #print tr.examen td{background:#ffe9e2}
+  #print tr.indispo td{color:#666}
+  #print .pl{margin:.3mm 0}
+}

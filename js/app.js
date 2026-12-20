@@ -573,7 +573,7 @@ function planningScreen(tab) {
   const tabs = [['jours', 'Jour par jour'], ['examens', 'Épreuves'], ['contraintes', 'Contraintes'], ['reglages', 'Réglages et méthode']];
   let body = '';
   if (tab === 'jours') {
-    body = R.jours.length ? `<div class="djs">${R.jours.map(j => { const ty = typeJour(j); return `<article class="dj ${j.d === today() ? 'auj' : ''}"><div class="th"><h3>${esc(fmtD(j.d, true))}</h3><span class="tag ${ty.cls}">${esc(ty.txt)}</span></div>${j.notes.length ? `<p class="note">${esc(j.notes.join(' · '))}</p>` : ''}${j.sansNouveau ? '<p class="note">Rappels seulement, pas de nouveau cours.</p>' : ''}
+    body = R.jours.length ? `<div class="act" style="margin:0 0 14px"><button class="b1" id="pPrint">Imprimer le planning (A4)</button></div><div class="djs">${R.jours.map(j => { const ty = typeJour(j); return `<article class="dj ${j.d === today() ? 'auj' : ''}"><div class="th"><h3>${esc(fmtD(j.d, true))}</h3><span class="tag ${ty.cls}">${esc(ty.txt)}</span></div>${j.notes.length ? `<p class="note">${esc(j.notes.join(' · '))}</p>` : ''}${j.sansNouveau ? '<p class="note">Rappels seulement, pas de nouveau cours.</p>' : ''}
       ${j.taches.length ? groupes(j.taches).map(g => groupeHtml(g, false)).join('') : `<p class="note">${j.type === 'indispo' ? 'Pas de révision.' : j.type === 'examen' ? 'Bonne chance !' : 'Rien de prévu : temps libre.'}</p>`}
       ${j.libreBureau >= 45 && j.taches.length ? `<p class="note">Marge libre : ${fmtH(j.libreBureau)}${P.marge ? ` (+ ${P.marge} % gardés pour les imprévus)` : ''}.</p>` : ''}${j.d === today() && j.taches.length ? '<div class="act"><button class="bg sm" data-nav="dash">Cocher mes tâches du jour</button></div>' : ''}</article>`; }).join('')}</div>`
       : '<div class="empty"><p class="sub">Ajoute au moins une épreuve à venir pour obtenir ton programme.</p></div>';
@@ -634,7 +634,34 @@ function planningScreen(tab) {
   app.querySelectorAll('[data-delc]').forEach(x => armer(x, () => { P.contraintes = P.contraintes.filter(C => C.id !== x.dataset.delc); save(); planningScreen('contraintes'); }));
   const fr = $('#fReg'); if (fr) fr.onsubmit = ev => { ev.preventDefault(); const v = Object.fromEntries(new FormData(fr)); P.heuresJour = num(v.heuresJour) ?? 8; P.heuresExamen = num(v.heuresExamen) ?? 2; P.marge = num(v.marge) ?? 15; save(); toast('Réglages enregistrés.'); planningScreen('reglages'); };
   const pi = $('#pImp2'); if (pi) { const go = () => { importerPlanning(); planningScreen('jours'); }; if (planVide()) pi.onclick = go; else armer(pi, go, 'Confirmer : remplacer mon planning'); }
+  const pp = $('#pPrint'); if (pp) pp.onclick = () => imprimer(R);
   const pd = $('#pDel'); if (pd) armer(pd, () => { st.plan = null; save(); dash(); });
+}
+
+/* Version papier A4 à afficher au bureau : un tableau jour par jour, avec cases à cocher */
+function resumeGroupe(g) {
+  const E = exOf(g.ex), tot = fmtH(g.items.reduce((a, t) => a + t.min, 0));
+  const lib = { a: '1er passage (fiche + flashcards)', r: 'rappels', p: '2e passage (annales, QCM)', b: 'examen blanc', v: 'veille : points faibles', e: 'préparation' }[g.kind];
+  if (g.kind === 'l') return `Trajet : audio ou DECLIC, tout mélangé (${tot})`;
+  const c = g.kind === 'a' || g.kind === 'p' ? ` cours ${plage(g.items.map(t => t.k))}` : g.kind === 'r' ? ` ${g.items.length} cours` : '';
+  return `<b>${esc(E ? E.nom : '')}</b> ${lib}${c} (${tot})${g.mode === 'mobile' ? ' · en trajet' : ''}`;
+}
+function imprimer(R) {
+  const fut = R.examens.filter(x => !x.passe);
+  const lignes = R.jours.map(j => {
+    const ty = typeJour(j);
+    const prog = j.taches.length ? groupes(j.taches).map(g => `<div class="pl">☐ ${resumeGroupe(g)}</div>`).join('') : `<div class="pl">${j.type === 'indispo' ? 'Pas de révision' : j.type === 'examen' ? 'Bonne chance !' : 'Libre'}</div>`;
+    return `<tr class="${j.type}"><td class="pd">${esc(fmtD(j.d))}</td><td class="pt2">${esc(ty.txt)}${j.notes.length ? `<small>${esc(j.notes.join(' · '))}</small>` : ''}${j.sansNouveau ? '<small>Rappels seulement</small>' : ''}</td><td>${prog}</td></tr>`;
+  }).join('');
+  const box = document.getElementById('print') || document.body.appendChild(Object.assign(document.createElement('div'), { id: 'print' }));
+  box.innerHTML = `<h1>Planning de révisions · ${esc(me.prenom)}</h1>
+  <p class="pm">${fut.map(x => `<b>${esc(x.E.nom)}</b> ${esc(fmtD(x.E.date))}`).join(' · ')}</p>
+  <table><thead><tr><th>Jour</th><th>Lieu, temps</th><th>Programme (coche quand c'est fait)</th></tr></thead><tbody>${lignes}</tbody></table>
+  <p class="pm">Méthode : 1er passage puis rappels à J+1, J+3, J+7, J+14 (réciter sans regarder), 2e passage juste avant l'examen. Bureau par cycles de 50 min + 10 min de pause. En trajet : audio et DECLIC, pas de lecture.<br>Imprimé le ${esc(new Date().toLocaleDateString('fr-FR'))}. Le planning se réajuste chaque jour dans DECLIC : réimprime-le après un changement.</p>`;
+  document.body.classList.add('impression');
+  const fin = () => { document.body.classList.remove('impression'); window.removeEventListener('afterprint', fin); };
+  window.addEventListener('afterprint', fin);
+  setTimeout(() => window.print(), 50);
 }
 
 /* =====================================================================

@@ -72,10 +72,11 @@ Ouvrir l'adresse, se connecter, puis **Partager > Sur l'écran d'accueil** (iPho
 - une **durée proposée** par épreuve, réduite si les quiz DECLIC montrent que c'est déjà maîtrisé ; l'enfant peut la remplacer par la sienne ;
 - les **trajets** ne reçoivent que des rappels (audio, flashcards, quiz DECLIC), jamais de lecture ;
 - un rappel jugé « difficile » revient le lendemain ; une tâche non cochée est replanifiée ; si le temps manque, les 2e passages sont comprimés et l'application le dit ;
-- une jauge « prêt pour l'examen » par épreuve, visible aussi dans l'espace parents.
+- une jauge « prêt pour l'examen » par épreuve, visible aussi dans l'espace parents ;
+- une **version papier A4** (Planning > Jour par jour > « Imprimer le planning ») à afficher au bureau, avec des cases à cocher.
 
 **Préparer un planning à l'avance** : un planning modèle peut être chargé dans la table `banque` (lot dont le contenu est `{ "planning": { … } }`, profil de l'enfant). L'enfant voit alors « Importer mon planning » sur son accueil. Ces fichiers contiennent des dates et des lieux : ils restent hors du dépôt, comme les questions.
 
 **Flashcards préparées à partir des cours** : même format de lot que les questions, avec `"t": "flash"`, `"q"` (recto), `"r"` (verso) et `"ue"` (code de l'épreuve, ex. `"UE18"`) pour qu'elles apparaissent dans les rappels de cette épreuve.
 
-**Mise à jour de l'application** : après une modification des fichiers, changer le nom `declic-v3` dans `sw.js` (ex. `declic-v4`) pour que les téléphones reprennent tout. Sinon la nouvelle version arrive à la deuxième ouverture.
+**Mise à jour de l'application** : après une modification des fichiers, changer le nom `declic-v4` dans `sw.js` (ex. `declic-v5`) pour que les téléphones reprennent tout. Sinon la nouvelle version arrive à la deuxième ouverture.
