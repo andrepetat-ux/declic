@@ -195,3 +195,5 @@ details.kid>summary{font-family:Outfit,Inter,system-ui,sans-serif;font-size:19px
 .seg button.on{background:var(--deep2);border-color:var(--deep2);color:#fff;font-weight:600}
 .lib.fini{opacity:.8}
 .lib .prof{margin-top:14px;margin-bottom:8px}
+.tag.note20{font-variant-numeric:tabular-nums}
+.big small{color:#c9d1f0}
