@@ -155,7 +155,11 @@ function simulate(P, T, c, opt, adv) {
   }
 
   // Ordre d'apprentissage choisi par l'enfant (puis date d'examen)
-  const ordre = futurs.slice().sort((a, b) => ((+a.ordre || 99) - (+b.ordre || 99)) || (a.date < b.date ? -1 : 1));
+  // L'épreuve que l'enfant a commencé à apprendre en dernier passe en tête : son choix est suivi
+  let courant = null, dc = '';
+  for (const [id, v] of Object.entries(fait)) { if (!/:a$/.test(id) || !v || v.avant || !v.d || v.d < dc) continue; const E = futurs.find(E => id.startsWith(E.id + ':')); if (E) { courant = E; dc = v.d; } }
+  const rang = E => E === courant ? -1 : (+E.ordre || 99);
+  const ordre = futurs.slice().sort((a, b) => (rang(a) - rang(b)) || (a.date < b.date ? -1 : 1));
   const learnQ = {}; for (const E of futurs) learnQ[E.id] = C.filter(s => s.E === E && !s.appris && !s.attente);
 
   const jours = [];

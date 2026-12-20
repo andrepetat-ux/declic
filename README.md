@@ -82,4 +82,4 @@ Ouvrir l'adresse, se connecter, puis **Partager > Sur l'écran d'accueil** (iPho
 
 **Flashcards préparées à partir des cours** : même format de lot que les questions, avec `"t": "flash"`, `"q"` (recto), `"r"` (verso) et `"ue"` (code de l'épreuve, ex. `"UE18"`) pour qu'elles apparaissent dans les rappels de cette épreuve.
 
-**Mise à jour de l'application** : après une modification des fichiers, changer le nom `declic-v5` dans `sw.js` (ex. `declic-v6`) pour que les téléphones reprennent tout. Sinon la nouvelle version arrive à la deuxième ouverture.
+**Mise à jour de l'application** : après une modification des fichiers, changer le nom `declic-v6` dans `sw.js` (ex. `declic-v7`) pour que les téléphones reprennent tout. Sinon la nouvelle version arrive à la deuxième ouverture.
