@@ -467,7 +467,7 @@ function undoLast() {
 function record(q, ok, half) {
   const t = today(); const prev = st.q[q.id] ? { ...st.q[q.id] } : null; let retried = false;
   const s = st.q[q.id] || { box: 0, n: 0, ok: 0 };
-  s.n++;
+  s.n++; s.d = t;
   s.dern = ok ? 1 : half ? 0.5 : 0;
   if (ok) { s.ok++; s.box = Math.min(5, s.box + 1); s.last = true; s.due = addDays(t, DUE[s.box]); }
   else if (half) { s.last = true; s.due = addDays(t, 1); }
@@ -817,6 +817,14 @@ function depuis(d) {
   if (!d) return null; const n = daysBetween(d, today());
   return n <= 0 ? 'aujourd\'hui' : n === 1 ? 'hier' : `il y a ${n} jours`;
 }
+/* Jour de la dernière réponse à une question. Les réponses d'avant l'ajout de « d » n'ont pas de
+   date : on la prend dans l'historique ou, s'il a été raccourci, on la déduit de la date de révision. */
+function jourReponse(s, h) {
+  if (s.d) return s.d;
+  if (h) return h.d;
+  if (!s.due) return null;
+  return addDays(s.due, -(s.last === false || s.dern === 0.5 || !s.box ? 1 : DUE[s.box]));
+}
 function enfantResume(m, data, lots) {
   const s = Object.assign(blank(), data || {});
   const { chap: C, bank: B } = buildBank([...(lots || []), persoLot(m.profil, s.cartes)]);
@@ -824,6 +832,7 @@ function enfantResume(m, data, lots) {
   const a = analyse(s, Qs, C);
   const chs = C.map(c => ({ c, s: a.chStat(c) })).filter(x => x.s);
   const last = s.jours.length ? [...s.jours].sort().pop() : null;
+  const vuLe = new Map(s.hist.map((h, i) => [h.id, { d: h.d, i }]));   // dernière réponse connue, et son rang
   const sem = (s.seances || []).filter(x => daysBetween(x.d, today()) < 7);
   return {
     m, s, a, Qs, C, chs, last,
@@ -832,7 +841,7 @@ function enfantResume(m, data, lots) {
     pct: a.pctTot(), vues: a.vues(), prio: a.prio(),
     seances7: sem.length, questions7: s.hist.filter(h => daysBetween(h.d, today()) < 7).length,
     reussite: (() => { let n = 0, ok = 0; for (const q of Qs) { const x = s.q[q.id]; if (x) { n += x.n || 0; ok += x.ok || 0; } } return { n, ok, pct: n ? Math.round(100 * ok / n) : null }; })(),
-    parChap: chs.filter(x => x.s.seen).map(x => { let n = 0, ok = 0; for (const q of Qs.filter(q => q.ch === x.c.id)) { const y = s.q[q.id]; if (y) { n += y.n || 0; ok += y.ok || 0; } } const q0 = Qs.find(q => q.ch === x.c.id); return { c: x.c, st: x.s, n, ok, pct: n ? Math.round(100 * ok / n) : 0, ue: (q0 && q0.ue) || 'Autres' }; }),
+    parChap: chs.filter(x => x.s.seen).map(x => { let n = 0, ok = 0; for (const q of Qs.filter(q => q.ch === x.c.id)) { const y = s.q[q.id]; if (y) { n += y.n || 0; ok += y.ok || 0; } } const q0 = Qs.find(q => q.ch === x.c.id); let jour = null, rang = -1; for (const q of Qs) { if (q.ch !== x.c.id || !s.q[q.id]) continue; const h = vuLe.get(q.id), d = jourReponse(s.q[q.id], h); if (d && (!jour || d > jour)) jour = d; if (h) rang = Math.max(rang, h.i); } return { c: x.c, st: x.s, n, ok, pct: n ? Math.round(100 * ok / n) : 0, ue: (q0 && q0.ue) || 'Autres', jour, rang }; }),
     note: noteSur20(Qs, s.q),
     noteUe: u => noteSur20(Qs.filter(q => q.ue && normUe(q.ue) === normUe(u)), s.q),
     seancesRec: (s.seances || []).slice(-8).reverse(),
@@ -841,16 +850,25 @@ function enfantResume(m, data, lots) {
     plan: s.plan ? PL.compute(s.plan, { today: today(), maitrise: maitriseDe(s, Qs.filter(q => q.profil === m.profil)) }) : null
   };
 }
+/* Moyenne d'une matière, mise en avant : note en grand, couleur selon le niveau */
+const moyenne = n => `<div class="moy ${noteCls(n.note)}">${n.n ? `<span>Moyenne</span><b>${fmtNote(n.note)}<i>/20</i></b><small>sur ${n.n} question${n.n > 1 ? 's' : ''}</small>` : '<span>Moyenne</span><b>–</b><small>pas encore de quiz</small>'}</div>`;
 function planParent(r) {
-  if (!r.plan) return '';
-  const fut = r.plan.examens.filter(x => !x.passe), j = r.plan.jours[0];
-  const finis = r.plan.examens.filter(x => x.passe);
-  if (!fut.length && !finis.length) return '';
-  const faits = Object.values(r.s.plan.fait || {}).filter(v => v.d === today() && !v.avant).length;
-  const prevues = j && j.d === today() ? j.taches.filter(t => t.kind !== 'l').length : 0;
-  return `<div class="blk"><h4>Planning de révisions</h4><div class="pts">${fut.map(x => `<div class="pt"><div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap"><b>${esc(x.E.nom)}</b><span>${esc(fmtD(x.E.date))} · ${x.jour ? 'aujourd\'hui' : 'J-' + x.jours}</span></div><div class="bar" style="margin-top:6px"><i style="width:${x.pret}%"></i></div><small>Prêt à ${x.pret} %${x.alertes.length ? ' · temps serré' : ''}${(() => { const n = r.noteUe(x.E.ue || x.E.nom); return n.n ? ` · note ${fmtNote(n.note)}/20 sur ${n.n} question${n.n > 1 ? 's' : ''}` : ''; })()}</small></div>`).join('')}</div>
+  const ex = r.plan ? r.plan.examens : [], fut = ex.filter(x => !x.passe), finis = ex.filter(x => x.passe);
+  // matières déjà travaillées mais sans épreuve à venir dans le planning : leur moyenne reste visible
+  const prevues = new Set(fut.map(x => normUe(x.E.ue || x.E.nom)));
+  const autres = r.ues.filter(u => !prevues.has(normUe(u))).map(u => ({ u, n: r.noteUe(u) })).filter(x => x.n.n);
+  if (!fut.length && !finis.length && !autres.length) return '';
+  const j = r.plan && r.plan.jours[0];
+  const faits = r.plan ? Object.values(r.s.plan.fait || {}).filter(v => v.d === today() && !v.avant).length : 0;
+  const reste = j && j.d === today() ? j.taches.filter(t => t.kind !== 'l').length : 0;
+  return `<div class="blk"><h4>${ex.length ? 'Planning de révisions et moyennes' : 'Moyennes par matière'}</h4><div class="pts">${fut.map(x => `<div class="pt mat"><div><b class="matn">${esc(x.E.nom)}</b><small>${esc(fmtD(x.E.date))} · ${x.jour ? 'aujourd\'hui' : 'J-' + x.jours}</small><div class="bar" style="margin-top:8px"><i style="width:${x.pret}%"></i></div><small>Prêt à ${x.pret} %${x.alertes.length ? ' · temps serré' : ''}</small></div>${moyenne(r.noteUe(x.E.ue || x.E.nom))}</div>`).join('')}${autres.map(x => `<div class="pt mat"><div><b class="matn">${esc(x.u)}</b>${ex.length ? '<small>Pas d\'épreuve à venir dans le planning</small>' : ''}</div>${moyenne(x.n)}</div>`).join('')}</div>
   ${finis.length ? `<p class="note">Terminées : ${finis.map(x => esc(x.E.nom) + (x.E.ressenti ? ` (${esc(x.E.ressenti.toLowerCase())}${x.E.noteObtenue ? ', ' + esc(x.E.noteObtenue) : ''})` : x.E.noteObtenue ? ` (${esc(x.E.noteObtenue)})` : '')).join(' · ')}.</p>` : ''}
-  <p class="note">Aujourd'hui : ${faits} tâche${faits > 1 ? 's' : ''} cochée${faits > 1 ? 's' : ''}${prevues ? `, ${prevues} encore prévue${prevues > 1 ? 's' : ''}` : ''}.</p></div>`;
+  ${ex.length ? `<p class="note">Aujourd'hui : ${faits} tâche${faits > 1 ? 's' : ''} cochée${faits > 1 ? 's' : ''}${reste ? `, ${reste} encore prévue${reste > 1 ? 's' : ''}` : ''}.</p>` : ''}</div>`;
+}
+/* Détail par épreuve : une bulle par cours, le quiz le plus récent en premier */
+function detailCours(r) {
+  const l = r.parChap.slice().sort((a, b) => (b.jour || '').localeCompare(a.jour || '') || b.rang - a.rang);
+  return `<div class="pts">${l.map(x => `<div class="pt"><div class="cours-h"><div><span class="tag ue">${esc(x.ue)}</span> <b>${esc(x.c.nom)}</b></div>${noteTag(x.st)}</div>${x.jour ? `<div class="quand">Dernier quiz : <b>${esc(fmtD(x.jour))}</b> · ${esc(depuis(x.jour))}</div>` : ''}<small>${x.c.prof ? esc(x.c.prof) + ' · ' : ''}${x.st.seen}/${x.st.n} questions vues (${Math.round(100 * x.st.seen / x.st.n)} %) · toutes tentatives : ${x.ok} juste${x.ok > 1 ? 's' : ''} sur ${x.n}</small></div>`).join('')}</div>`;
 }
 function conseils(r) {
   const n = r.m.prenom, out = [];
@@ -897,8 +915,8 @@ function carteEnfant(r) {
   ${planParent(r)}
   <div class="blk"><h4>Régularité sur 14 jours</h4><div class="days" role="img" aria-label="${r.actifs14} jours actifs sur 14">${days.join('')}</div></div>
   <details open><summary>Détail par épreuve et par chapitre (${r.parChap.length} chapitre${r.parChap.length > 1 ? 's' : ''} travaillé${r.parChap.length > 1 ? 's' : ''})</summary>
-  <p class="note">Note sur 20 : la dernière réponse à chaque question déjà répondue, donc ce qu'il sait aujourd'hui. « Toutes tentatives » compte aussi les erreurs déjà corrigées : c'est normal qu'il soit plus bas.</p>
-  ${[...new Set(r.parChap.map(x => x.ue))].map(u => { const nu = u === 'Autres' ? noteSur20(r.Qs.filter(q => !q.ue), r.s.q) : r.noteUe(u); const l = r.parChap.filter(x => x.ue === u); return `<div class="ueblk"><div class="ueh"><b>${esc(u)}</b><span>${noteTag(nu)} <small>sur ${nu.n} question${nu.n > 1 ? 's' : ''}</small></span></div><div class="pts">${l.map(x => `<div class="pt"><div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap"><b>${esc(x.c.nom)}</b>${noteTag(x.st)}</div><small>${esc(x.c.prof || '')} · ${x.st.seen}/${x.st.n} questions vues (${Math.round(100 * x.st.seen / x.st.n)} %) · toutes tentatives : ${x.ok} juste${x.ok > 1 ? 's' : ''} sur ${x.n}</small></div>`).join('')}</div></div>`; }).join('')}
+  <p class="note">Du quiz le plus récent au plus ancien. Note sur 20 : la dernière réponse à chaque question déjà répondue, donc ce qu'il sait aujourd'hui. « Toutes tentatives » compte aussi les erreurs déjà corrigées : c'est normal qu'il soit plus bas.</p>
+  ${detailCours(r)}
   ${r.seancesRec.length ? `<h4 style="margin-top:12px">Dernières séances</h4><div class="chips">${r.seancesRec.map(x => `<span class="tag">${esc(new Date(x.d + 'T12:00').toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' }))} · ${x.ok}/${x.n} (${x.n ? Math.round(100 * x.ok / x.n) : 0} %)</span>`).join('')}</div>` : ''}</details>
   <div class="blk"><h4>Chapitres maîtrisés (${r.maitrises.length})</h4><div class="chips">${r.maitrises.map(x => chip(x, 'm')).join('') || '<span class="note">Pas encore : ça viendra avec la répétition.</span>'}</div></div>
   <div class="blk"><h4>À retravailler (${r.aRevoir.length})</h4><div class="chips">${r.aRevoir.map(x => chip(x, 'k')).join('') || '<span class="note">Rien en souffrance.</span>'}</div></div>

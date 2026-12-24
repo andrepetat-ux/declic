@@ -197,7 +197,17 @@ details.kid>summary{font-family:Outfit,Inter,system-ui,sans-serif;font-size:19px
 .lib .prof{margin-top:14px;margin-bottom:8px}
 .tag.note20{font-variant-numeric:tabular-nums}
 .big small{color:#c9d1f0}
-.ueblk{margin-top:12px}
-.ueh{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;border-bottom:2px solid var(--line);padding-bottom:4px}
-.ueh b{font-family:Outfit,Inter,system-ui,sans-serif;font-size:17px}
-.ueh small{color:var(--mut)}
+/* espace parents : moyenne par matière, cours du plus récent au plus ancien */
+.mat{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:14px;align-items:center}
+.matn{font-family:Outfit,Inter,system-ui,sans-serif;font-size:19px}
+.moy{min-width:138px;text-align:center;border-radius:12px;padding:8px 12px;background:var(--line)}
+.moy span{display:block;font-size:13px;font-weight:600}
+.moy b{display:block;font:800 30px/1.1 Outfit,system-ui,sans-serif;font-variant-numeric:tabular-nums}
+.moy b i{font-size:16px;font-style:normal;font-weight:600}
+.pt .moy small{margin-top:2px;color:inherit}
+.moy.m{background:var(--okbg);color:light-dark(#0f6b46,#7fe0b5)}
+.moy.k{background:var(--kobg);color:light-dark(#b02a21,#ffaaa2)}
+.cours-h{display:flex;justify-content:space-between;align-items:flex-start;gap:10px}
+.cours-h>.tag{flex:none}
+.tag.ue{background:var(--deep2);color:#fff}
+.quand{font-size:14px;margin-top:4px}
