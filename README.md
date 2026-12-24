@@ -3,7 +3,7 @@
 Application de révision familiale : des séances de dix questions tirées des cours de chaque enfant, avec explication de chaque erreur, répétition espacée et carte de maîtrise par chapitre. Un espace parents montre où en est chacun, sans classement.
 
 - **Chaque enfant** a son compte (e-mail + mot de passe) et ne voit que sa propre progression.
-- **Les parents** ont un compte « parent » : ils voient la régularité, les chapitres maîtrisés ou à retravailler et les notions qui coincent, pour chaque enfant. Ils ne peuvent rien modifier.
+- **Les parents** ont un compte « parent » : ils voient la régularité, les chapitres maîtrisés ou à retravailler et les notions qui coincent, pour chaque enfant. Ils ne peuvent rien modifier. Le planning affiche la moyenne de chaque matière, et les cours travaillés sont listés du quiz le plus récent au plus ancien, avec leur date.
 - **Test à blanc** : depuis l'espace parents, un parent peut répondre aux questions de chaque enfant (au hasard ou chapitre par chapitre) sans que rien ne soit enregistré, et signaler une question douteuse. Les remarques restent sur l'appareil et se copient en un clic.
 - **Planning de révisions** : chaque enfant saisit ses examens et ses contraintes (indisponibilités, déplacements, journées courtes). DECLIC propose une durée de révision par épreuve (modifiable), répartit les cours selon la méthode des J et dit chaque jour quoi faire. Tout se recalcule dès qu'une contrainte change ou qu'une tâche n'est pas faite. Voir « Le planning de révisions » plus bas.
 - **Flashcards** : celles préparées à partir des cours (dans la base) et celles que l'enfant écrit lui-même.
