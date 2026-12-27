@@ -35,6 +35,10 @@ h2{font-size:24px;margin-bottom:6px}
 .ch .st{font-size:13px;color:var(--mut)}
 .bar{height:10px;border-radius:6px;background:var(--line);overflow:hidden}
 .bar i{display:block;height:100%;background:var(--ok);border-radius:6px}
+.mem-t{display:flex;justify-content:space-between;gap:8px;font-size:13px;color:var(--mut);margin-bottom:4px}
+.mem-t b{color:var(--ink);white-space:nowrap}
+.memo-aide{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px 16px;margin-bottom:18px;font-size:15px}
+.memo-aide p{margin:0}.memo-aide p+p{margin-top:6px}
 .tag{display:inline-block;font-size:13px;font-weight:600;padding:2px 9px;border-radius:20px;background:var(--line);color:var(--ink)}
 .tag.p{background:var(--acc);color:#fff}
 .tag.k{background:var(--kobg);color:var(--ko)}
@@ -114,7 +118,7 @@ summary{cursor:pointer;font-weight:600;min-height:32px}
 .pt{background:var(--bg);border-radius:10px;padding:10px 12px;font-size:15px}
 .pt small{display:block;color:var(--mut);margin-top:4px}
 .menu{display:flex;gap:8px;flex-wrap:wrap}
-@media(max-width:720px){.hero{grid-template-columns:1fr}.ch{grid-template-columns:minmax(0,1fr) auto}.ch .bar{grid-column:1/-1;order:3}.kstats{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:720px){.hero{grid-template-columns:1fr}.ch{grid-template-columns:minmax(0,1fr) auto}.ch .mem{grid-column:1/-1;order:3}.kstats{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 /* planning de révisions */
 .planz{padding-bottom:0}

@@ -122,6 +122,9 @@ function noteSur20(qsList, stq) {
 const fmtNote = v => (Math.round(v * 10) / 10).toLocaleString('fr-FR');
 const noteCls = v => v == null ? '' : v >= 14 ? 'm' : v < 10 ? 'k' : '';
 const noteTag = (r, court) => r.note == null ? '' : `<span class="tag note20 ${noteCls(r.note)}">${court ? '' : 'Note '}${fmtNote(r.note)}/20</span>`;
+/* Barre « Mémorisation » : bonnes réponses par question (3 = acquise), à ne pas confondre avec la note */
+const memoBarre = pct => `<div class="mem"><div class="mem-t"><span>Mémorisation</span><b>${pct} %</b></div><div class="bar"><i style="width:${pct}%"></i></div></div>`;
+const MEMO_AIDE = `<div class="memo-aide"><p><b>La note</b> : ta dernière réponse à chaque question déjà vue.</p><p><b>La barre Mémorisation</b> : il faut 3 bonnes réponses à une question pour qu'elle soit acquise. Une erreur la remet à zéro.</p><p>Bonne note mais barre basse ? C'est compris, il reste à revoir ces questions pour les ancrer.</p></div>`;
 function analyse(st, Qs, CHs) {
   const qs = id => st.q[id];
   const chStat = c => {
@@ -323,7 +326,7 @@ function dash() {
   app.innerHTML = `<header class="top"><div class="wrap">${topBar(me.prenom + ' · mon compte')}
   <div class="hero"><div><h1>${esc(greet())}</h1><p>${actif.length ? `Plan du jour : ${esc(ues.join(', '))} · ${actif.length} questions, dont ${prio} signalées pour le partiel.` : 'Tes épreuves avec questions sont terminées : toutes tes questions restent dans « Mes cours ».'}</p>
   <div class="go">${actif.length ? `<button class="b1" id="g1">Séance du jour · 10 min</button>${prio ? '<button class="b2" id="g2">Révision express partiel</button>' : ''}${errs ? `<button class="b3" id="g3">Mes erreurs à revoir (${errs})</button>` : ''}` : ''}<button class="${actif.length ? 'b3' : 'b1'}" data-nav="lib">Mes cours, au choix</button></div></div>
-  <div class="stats"><div class="stat"><b>${A.pctTot()}%</b><span>maîtrise globale</span></div><div class="stat"><b>${A.serie()}</b><span>jour${A.serie() > 1 ? 's' : ''} de suite</span></div><div class="stat"><b>${st.total ? Math.round(100 * st.bons / st.total) : 0}%</b><span>de bonnes réponses</span></div></div></div></div></header>
+  <div class="stats"><div class="stat"><b>${A.pctTot()}%</b><span>mémorisation globale</span></div><div class="stat"><b>${A.serie()}</b><span>jour${A.serie() > 1 ? 's' : ''} de suite</span></div><div class="stat"><b>${st.total ? Math.round(100 * st.bons / st.total) : 0}%</b><span>de bonnes réponses</span></div></div></div></div></header>
   ${blocPlanning()}
   <section style="padding-top:0"><div class="wrap"><h2>Badges</h2><p class="sub">À débloquer en route.</p><div class="badges">${BADGES.map(b => { const on = st.badges.includes(b.id); return `<div class="badge ${on ? 'on' : ''}">${ico(on)}<div><b>${esc(b.nom)}</b><span>${esc(b.txt)}</span></div></div>`; }).join('')}</div>
   ${note}</div></section>`;
@@ -339,11 +342,11 @@ function libScreen() {
   for (const c of chap) { const s = A.chStat(c); if (!s) continue; const q = bank.find(q => q.ch === c.id); const u = (q && q.ue) || 'Autres'; if (!par.has(u)) par.set(u, []); par.get(u).push(c); }
   const ues = [...par.keys()].sort((a, b) => (fin.has(normUe(a)) - fin.has(normUe(b))) || a.localeCompare(b));
   app.innerHTML = `<header class="top"><div class="wrap">${topBar(me.prenom + ' · mon compte', 'lib')}
-  <div class="hero" style="grid-template-columns:1fr"><div><h1>Mes cours</h1><p>Tous tes cours, rangés par épreuve, avec ta maîtrise de chaque chapitre. Entraîne-toi sur celui que tu veux, quand tu veux, même après l'examen. Le plan du jour, lui, ne propose plus les épreuves terminées.</p></div></div></div></header>
-  <section><div class="wrap">${ues.length ? ues.map(u => { const cs = par.get(u), f = fin.has(normUe(u)), manuel = (st.uesFinies || []).map(normUe).includes(normUe(u)), groups = [...new Set(cs.map(c => c.prof || ''))]; const nq = bank.filter(q => (q.ue || 'Autres') === u).length;
+  <div class="hero" style="grid-template-columns:1fr"><div><h1>Mes cours</h1><p>Tous tes cours, rangés par épreuve, avec ta note et ta mémorisation de chaque chapitre. Entraîne-toi sur celui que tu veux, quand tu veux, même après l'examen. Le plan du jour, lui, ne propose plus les épreuves terminées.</p></div></div></div></header>
+  <section><div class="wrap">${ues.length ? MEMO_AIDE + ues.map(u => { const cs = par.get(u), f = fin.has(normUe(u)), manuel = (st.uesFinies || []).map(normUe).includes(normUe(u)), groups = [...new Set(cs.map(c => c.prof || ''))]; const nq = bank.filter(q => (q.ue || 'Autres') === u).length;
     return `<article class="kid lib ${f ? 'fini' : ''}"><div class="kid-h"><h3>${esc(u)}</h3><small>${nq} questions${(() => { const r = noteSur20(bank.filter(q => (q.ue || 'Autres') === u), st.q); return r.n ? ` · ${noteTag(r)} <span class="note">sur ${r.n} répondue${r.n > 1 ? 's' : ''}</span>` : ''; })()}${f ? ' · <span class="tag">épreuve terminée</span>' : ''}</small></div>
     <div class="act"><button class="b1 sm" data-quiz="${esc(u)}">10 questions de ${esc(u)}</button>${u === 'Autres' ? '' : `<button class="bg sm" data-fin="${esc(u)}">${f ? (manuel ? 'Remettre dans le plan du jour' : 'Épreuve passée') : 'Épreuve terminée : ne plus la proposer'}</button>`}</div>
-    ${groups.map(pr => { const l = cs.filter(c => (c.prof || '') === pr); return `<div class="prof"><h3>${esc(pr || 'Chapitres')} ${l[0].format ? `<small>format d'examen : ${esc(l[0].format)}</small>` : ''}</h3><div class="chs">${l.map(c => { const s = A.chStat(c); return `<div class="ch"><div><div class="n">${esc(c.nom)}</div><div class="st">${s.seen}/${s.n} questions vues · <span class="tag ${s.cls}">${esc(s.lab)}</span>${s.note != null ? ` · ${noteTag(s)}` : ''}</div></div><div class="bar" title="${s.pct}%"><i style="width:${s.pct}%"></i></div><button class="bg" data-c="${esc(c.id)}">S'entraîner</button></div>`; }).join('')}</div></div>`; }).join('')}</article>`; }).join('')
+    ${groups.map(pr => { const l = cs.filter(c => (c.prof || '') === pr); return `<div class="prof"><h3>${esc(pr || 'Chapitres')} ${l[0].format ? `<small>format d'examen : ${esc(l[0].format)}</small>` : ''}</h3><div class="chs">${l.map(c => { const s = A.chStat(c); return `<div class="ch"><div><div class="n">${esc(c.nom)}</div><div class="st">${s.seen}/${s.n} questions vues · <span class="tag ${s.cls}">${esc(s.lab)}</span>${s.note != null ? ` · ${noteTag(s)}` : ''}</div></div>${memoBarre(s.pct)}<button class="bg" data-c="${esc(c.id)}">S'entraîner</button></div>`; }).join('')}</div></div>`; }).join('')}</article>`; }).join('')
     : '<div class="empty"><h2>Tes cours arrivent bientôt</h2><p class="sub">Dès que tes cours sont dans le Drive, leurs questions apparaissent ici, chapitre par chapitre.</p></div>'}</div></section>`;
   bindTop(libScreen);
   app.querySelectorAll('[data-c]').forEach(b => b.onclick = () => start('chap', b.dataset.c));
@@ -889,7 +892,7 @@ function texteSynthese(r) {
   L.push(`Régularité : ${r.actifs7} jour(s) actif(s) sur les 7 derniers, ${r.seances7} séance(s), ${r.questions7} questions. Série en cours : ${r.serie} jour(s).`);
   L.push(`Dernière séance : ${r.last ? depuis(r.last) : 'aucune'}.`);
   L.push(`Réussite sur les questions répondues : ${r.reussite.pct ?? 0} % (${r.reussite.ok}/${r.reussite.n} réponses justes).`);
-  L.push(`Maîtrise globale ${r.ues.join(', ')} : ${r.pct} % ; ${r.vues}/${r.nbQ} questions vues (${r.nbQ ? Math.round(100 * r.vues / r.nbQ) : 0} % réalisé).`);
+  L.push(`Mémorisation globale (3 bonnes réponses par question = 100 %) ${r.ues.join(', ')} : ${r.pct} % ; ${r.vues}/${r.nbQ} questions vues (${r.nbQ ? Math.round(100 * r.vues / r.nbQ) : 0} % réalisé).`);
   if (r.note.n) L.push(`Note actuelle : ${fmtNote(r.note.note)}/20 sur ${r.note.n} questions répondues.`);
   for (const u of [...new Set(r.parChap.map(x => x.ue))]) {
     const nu = r.noteUe(u); L.push(`${u}${nu.n ? ` : note ${fmtNote(nu.note)}/20 sur ${nu.n} questions` : ''}`);
@@ -911,7 +914,7 @@ function carteEnfant(r) {
   const pts = r.erreurs.slice(0, 6).map(q => { const c = r.C.find(x => x.id === q.ch) || {}; return `<div class="pt">${esc(plain(q))}<small>${esc([c.prof, c.nom].filter(Boolean).join(' · '))}${q.e ? ' — ' + esc(q.e) : ''}</small></div>`; }).join('');
   return `<article class="kid">${head}
   <p class="note" style="margin:6px 0 0">Dernière séance : <b>${esc(depuis(r.last))}</b></p>
-  <div class="kstats"><div class="kstat"><b>${r.actifs7}/7</b><span>jours actifs cette semaine</span></div><div class="kstat"><b>${r.serie}</b><span>jour${r.serie > 1 ? 's' : ''} de suite</span></div><div class="kstat"><b>${r.note.note == null ? '–' : fmtNote(r.note.note) + '/20'}</b><span>note actuelle sur ${r.note.n} question${r.note.n > 1 ? 's' : ''} répondue${r.note.n > 1 ? 's' : ''} · toutes tentatives : ${r.reussite.pct ?? 0} % justes (${r.reussite.ok}/${r.reussite.n})</span></div><div class="kstat"><b>${r.pct}%</b><span>maîtrise globale · ${r.vues}/${r.nbQ} questions vues (${r.nbQ ? Math.round(100 * r.vues / r.nbQ) : 0} % réalisé)</span></div><div class="kstat"><b>${r.prio.ok}/${r.prio.n}</b><span>priorités partiel acquises</span></div></div>
+  <div class="kstats"><div class="kstat"><b>${r.actifs7}/7</b><span>jours actifs cette semaine</span></div><div class="kstat"><b>${r.serie}</b><span>jour${r.serie > 1 ? 's' : ''} de suite</span></div><div class="kstat"><b>${r.note.note == null ? '–' : fmtNote(r.note.note) + '/20'}</b><span>note actuelle sur ${r.note.n} question${r.note.n > 1 ? 's' : ''} répondue${r.note.n > 1 ? 's' : ''} · toutes tentatives : ${r.reussite.pct ?? 0} % justes (${r.reussite.ok}/${r.reussite.n})</span></div><div class="kstat"><b>${r.pct}%</b><span>mémorisation globale (3 bonnes réponses par question = 100 %) · ${r.vues}/${r.nbQ} questions vues (${r.nbQ ? Math.round(100 * r.vues / r.nbQ) : 0} % réalisé)</span></div><div class="kstat"><b>${r.prio.ok}/${r.prio.n}</b><span>priorités partiel acquises</span></div></div>
   ${planParent(r)}
   <div class="blk"><h4>Régularité sur 14 jours</h4><div class="days" role="img" aria-label="${r.actifs14} jours actifs sur 14">${days.join('')}</div></div>
   <details open><summary>Détail par épreuve et par chapitre (${r.parChap.length} chapitre${r.parChap.length > 1 ? 's' : ''} travaillé${r.parChap.length > 1 ? 's' : ''})</summary>
