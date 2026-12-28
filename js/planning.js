@@ -291,7 +291,45 @@ function compute(P, opt) {
   return { today: T, compression: c, jours: R.jours, examens, alertes, bilan: { capBureau: capB, capMobile: capM, planBureau: planB, planMobile: planM } };
 }
 
-const API = { compute, offsets, params, capacities, blankPlan, addDays, daysBetween };
+/* Mémoire du programme prévu, jour par jour (frise « Prévu / réalisé »).
+   compute() repart toujours d'aujourd'hui : sans cette mémoire, le programme des jours passés serait perdu.
+   P.prog[jour] = { t: [[id de tâche, minutes, 1 si trajet]…], ty: type de jour, n: notes, approx: 1 si reconstitué }.
+   * Aujourd'hui : le programme tel qu'il était avant de cocher quoi que ce soit ; refait seulement si
+     l'enfant change ses épreuves, contraintes, réglages, échanges ou cours en attente.
+   * Jours sans ouverture de l'application : recalculés avec ce qui était coché la veille.
+   * Jours d'avant l'existence de cette mémoire : reconstitués avec les réglages actuels, donc approximatifs.
+   Renvoie true si P.prog a changé. */
+const PROG_MAX = 60;                          // jours gardés
+function archiver(P, T, maitrise) {
+  if (!P || !(P.examens || []).length) return false;
+  const tous = Object.entries(P.fait || {}).filter(([, v]) => v && v.d);
+  const sig = JSON.stringify([P.examens.map(E => [E.id, E.date, E.nbCours, E.prepa, E.importance, E.ordre, E.heures, !!E.termine]), P.contraintes, P.heuresJour, P.heuresExamen, P.marge, P.prio, P.reporte, P.attente, tous.filter(([, v]) => v.avant).length]);
+  const prog = P.prog || {}, connus = Object.keys(prog).filter(d => d < T).sort();
+  if (prog[T] && P.progSig === sig) return false;
+  const jour = (d, approx) => {
+    const Q = Object.assign({}, P, { fait: Object.fromEntries(tous.filter(([, v]) => v.d < d)) });
+    if (d < T) Q.examens = P.examens.map(E => E.date <= T ? Object.assign({}, E, { termine: false }) : E);
+    if (approx) { Q.prio = []; Q.reporte = {}; }
+    const j = compute(Q, { today: d, maitrise }).jours[0], o = { t: j.taches.map(t => [t.id, Math.round(t.min), t.mode === 'mobile' ? 1 : 0]), ty: j.type };
+    if (j.notes.length) o.n = j.notes;
+    if (approx) o.approx = 1;
+    return o;
+  };
+  const min = addDays(T, -PROG_MAX), approx = !connus.length && !prog[T];
+  let d;
+  if (connus.length) d = addDays(connus[connus.length - 1], 1);
+  else if (prog[T]) d = T;
+  else d = tous.filter(([, v]) => !v.avant).map(([, v]) => v.d).sort()[0] || P.debut || T;
+  if (d < min) d = min;
+  const out = {};
+  for (const k of connus) if (k >= min) out[k] = prog[k];
+  for (; d < T; d = addDays(d, 1)) out[d] = jour(d, approx);
+  out[T] = jour(T, false);
+  P.prog = out; P.progSig = sig;
+  return true;
+}
+
+const API = { compute, archiver, offsets, params, capacities, blankPlan, addDays, daysBetween };
 root.DECLIC_PLAN = API;
 if (typeof module !== 'undefined' && module.exports) module.exports = API;
 })(typeof window !== 'undefined' ? window : globalThis);

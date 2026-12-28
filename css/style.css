@@ -215,3 +215,45 @@ details.kid>summary{font-family:Outfit,Inter,system-ui,sans-serif;font-size:19px
 .cours-h>.tag{flex:none}
 .tag.ue{background:var(--deep2);color:#fff}
 .quand{font-size:14px;margin-top:4px}
+
+/* frise « Prévu / réalisé » (enfant et espace parents) */
+.frise,.fleg{--fok:light-dark(#14764e,#6fdcab);--fokbg:light-dark(#dcf4e8,#143a2c);--fmi:light-dark(#7a4500,#ffc978);--fmibg:light-dark(#ffd9a0,#5c3f0e);--fex:light-dark(#c93a1c,#ff8a6e)}
+.passe{--c:light-dark(#8b95ad,#77829f);--c2:light-dark(#eceff5,#161d31)}
+.auj{--c:var(--sun);--c2:light-dark(#fff3cf,#3a3013)}
+.avenir{--c:light-dark(#3b6fe0,#7da4ff);--c2:light-dark(#e6eeff,#17254a)}
+.exam{--c:light-dark(#c93a1c,#ff8a6e);--c2:light-dark(#ffe1d9,#4a2018)}
+.fkids{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:18px}
+.fkids button{font-weight:600}.fkids .on{background:var(--deep2);border-color:var(--deep2);color:#fff}
+.fsum{display:flex;gap:8px 26px;flex-wrap:wrap;align-items:center;margin-bottom:14px}
+.fsum p{margin:0}.fsum b{font:700 26px Outfit,system-ui,sans-serif;margin-right:6px}.fsum button{margin-left:auto}
+.fleg{display:flex;flex-wrap:wrap;gap:6px 18px;font-size:14px;margin-bottom:12px}
+.fleg span{display:flex;align-items:center;gap:7px}.fleg i{width:16px;height:16px;border-radius:5px;background:var(--c)}
+.fbar{position:sticky;top:0;z-index:5;background:var(--bg);border-bottom:1px solid var(--line);padding-top:max(8px,env(safe-area-inset-top))}
+.frub{position:relative;display:flex;gap:4px;overflow-x:auto;padding:3px 3px 8px;scrollbar-width:none}
+.frub button{flex:1 0 38px;min-height:54px;padding:4px 0;border-radius:9px;font-size:13px;line-height:1.2;color:var(--ink);background:var(--c2);border:2px solid transparent}
+.frub b{display:block;font-size:15px}.frub .ici{border-color:var(--ink)}
+.frub u{display:block;height:4px;margin:3px 5px 0;border-radius:3px;background:var(--line);overflow:hidden}.frub u i{display:block;height:100%;background:var(--fok)}
+.fcols,.fg{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px}
+.fcols{padding:4px 14px 8px 20px;font:700 17px Outfit,system-ui,sans-serif}
+.fj{background:var(--c2);border-left:6px solid var(--c);border-radius:16px;padding:12px 14px 14px;margin:14px 0;scroll-margin-top:125px}
+.fh{display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center}
+.fh h3{font-size:20px}.fh h3::first-letter{text-transform:uppercase}
+.fh .tag{background:var(--card)}.fh .note{flex-basis:100%;margin:0}
+.fj.auj .quand-j{background:var(--sun);color:#1a1a1a}.fj.exam .quand-j{background:#c93a1c;color:#fff}
+.fl{margin-top:8px}
+.fl summary{list-style:none;font-weight:400;border-radius:12px}.fl summary::-webkit-details-marker{display:none}
+.fl summary .fc:first-child{position:relative;padding-right:26px}
+.fl summary .fc:first-child::after{content:"";position:absolute;right:11px;top:14px;width:7px;height:7px;border:solid var(--mut);border-width:0 2px 2px 0;transform:rotate(45deg)}
+.fl[open]>summary .fc:first-child::after{transform:rotate(225deg);top:18px}
+.fc{background:var(--card);border:1.5px solid transparent;border-radius:12px;padding:9px 12px;font-size:15px;line-height:1.4;overflow-wrap:break-word}
+.fc b{display:block}.fc small{display:block;font-size:13.5px;color:var(--mut)}
+.fc.oui{background:var(--fokbg);color:var(--fok)}.fc.part{background:var(--fmibg);color:var(--fmi)}
+.fc.oui small,.fc.part small{color:inherit}
+.fc.non{background:light-dark(#eceff5,#222b45);border-color:var(--line);color:var(--mut)}
+.fc.vide{background:none;border:1.5px dashed var(--c)}
+.fc.ex b{font:700 21px/1.2 Outfit,system-ui,sans-serif;color:var(--fex)}
+.fue{color:light-dark(#223074,#b9c6ff)}
+.fpile{display:grid;gap:8px;align-content:start}
+.fi{font-size:14px;padding:5px 12px;border-bottom:1px solid var(--line);color:var(--mut)}
+.fi:first-child{color:var(--ink)}.fi.oui{color:var(--fok);font-weight:600}
+@media(max-width:600px){.fg,.fcols{gap:7px}.fj{padding:10px 8px}.fcols{padding:2px 8px 6px 14px}.fc{padding:8px 9px;font-size:14px}.fc small{font-size:13px}.fi{padding:5px 6px;font-size:13px}.fsum button{margin-left:0;width:100%}}
