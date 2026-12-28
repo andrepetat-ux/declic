@@ -167,12 +167,17 @@ async function loadMine() {
 }
 function save() {
   if (BLANC) return;     // test à blanc : aucune écriture
+  memoriserProgramme();
   st.maj = Date.now();
   const data = JSON.parse(JSON.stringify(st));
   data.hist = data.hist.slice(-300); data.seances = (data.seances || []).slice(-120);
   try { localStorage.setItem(localKey(), JSON.stringify(data)); } catch (e) {}
   saving = saving.then(() => store.saveProg(me.user_id, data)).then(() => setOffline(false)).catch(e => { console.warn(e); setOffline(true); });
   window.addEventListener('online', retrySave, { once: true });
+}
+/* Garde le programme prévu de chaque jour, pour la frise « Prévu / réalisé » */
+function memoriserProgramme() {
+  try { return !!(st && st.plan) && PL.archiver(st.plan, today(), maitriseDe(st, bank.filter(q => q.profil === me.profil))); } catch (e) { console.warn(e); return false; }
 }
 function retrySave() { if (st && me && me.role === 'enfant' && !BLANC) save(); }
 function setOffline(on) {
@@ -216,9 +221,10 @@ async function enter(uid) {
   LOTS = lots;
   if (me.role === 'parent') { ({ chap, bank } = buildBank(lots)); return parentHome(); }
   await loadMine();
-  if (nommerCours()) save();
-  if (horsLigne) setOffline(true);
+  const renomme = nommerCours();
   rebuild();
+  if (memoriserProgramme() || renomme) save();
+  if (horsLigne) setOffline(true);
   home();
 }
 async function logout() { await store.logout(); try { localStorage.removeItem('declic-last-uid'); } catch (e) {} me = null; st = null; loginScreen(); }
@@ -311,7 +317,7 @@ const home = () => dash();
 function dash() {
   CUR = dash;
   const mine = myQ(), cours = mine.filter(q => !q.perso);
-  const note = `<p class="note" style="margin-top:22px">Ta progression est enregistrée en ligne, sur ton compte, et gardée sur ce téléphone quand il n'y a pas de réseau. Tes frères et sœur n'y ont pas accès. Tes parents voient ta régularité, tes chapitres et l'avancement de ton planning (pas ce que tu écris). Pas de classement entre vous.</p>`;
+  const note = `<p class="note" style="margin-top:22px">Ta progression est enregistrée en ligne, sur ton compte, et gardée sur ce téléphone quand il n'y a pas de réseau. Tes frères et sœur n'y ont pas accès. Tes parents voient ta régularité, tes chapitres et ton planning jour par jour : ce qui était prévu et ce que tu as coché (pas ce que tu écris). Pas de classement entre vous.</p>`;
   if (!cours.length) {
     app.innerHTML = `<header class="top"><div class="wrap">${topBar(me.prenom + ' · mon compte')}
     <div class="hero" style="grid-template-columns:1fr"><div><h1>Salut ${esc(me.prenom)} !</h1><p>${esc(me.niveau || '')}</p>
@@ -577,8 +583,8 @@ const planVide = () => !st.plan || !(st.plan.examens || []).length;
 /* Importer le planning préparé : remplace épreuves, contraintes et réglages, garde les tâches déjà cochées */
 function importerPlanning() {
   const tpl = JSON.parse(JSON.stringify(modelePlanning()));
-  const fait = (st.plan && st.plan.fait) || {};
-  st.plan = Object.assign(PL.blankPlan(today()), tpl, { fait });
+  const { fait = {}, prog = {} } = st.plan || {};
+  st.plan = Object.assign(PL.blankPlan(today()), tpl, { fait, prog });
   nommerCours(); save(); toast('Planning importé. Tu peux tout modifier dans « Planning ».');
 }
 function blocPlanning() {
@@ -669,13 +675,15 @@ function planningScreen(tab) {
   CUR = () => planningScreen(tab);
   const P = st.plan, R = computePlan(); TMAP = {};
   const fut = R.examens.filter(x => !x.passe);
-  const tabs = [['jours', 'Jour par jour'], ['examens', 'Épreuves'], ['contraintes', 'Contraintes'], ['reglages', 'Réglages et méthode']];
+  const tabs = [['jours', 'Jour par jour'], ['frise', 'Prévu / réalisé'], ['examens', 'Épreuves'], ['contraintes', 'Contraintes'], ['reglages', 'Réglages et méthode']];
   let body = '';
   if (tab === 'jours') {
     body = R.jours.length ? `<div class="act" style="margin:0 0 14px"><button class="b1" id="pPrint">Imprimer le planning (A4)</button></div><div class="djs">${R.jours.map(j => { const ty = typeJour(j); return `<article class="dj ${j.d === today() ? 'auj' : ''}"><div class="th"><h3>${esc(fmtD(j.d, true))}</h3><span class="tag ${ty.cls}">${esc(ty.txt)}</span></div>${j.notes.length ? `<p class="note">${esc(j.notes.join(' · '))}</p>` : ''}${j.sansNouveau ? '<p class="note">Rappels seulement, pas de nouveau cours.</p>' : ''}
       ${j.taches.length ? groupes(j.taches).map(g => groupeHtml(g, false)).join('') : `<p class="note">${j.type === 'indispo' ? 'Pas de révision.' : j.type === 'examen' ? 'Bonne chance !' : 'Rien de prévu : temps libre.'}</p>`}
       ${j.libreBureau >= 45 && j.taches.length ? `<p class="note">Marge libre : ${fmtH(j.libreBureau)}${P.marge ? ` (+ ${P.marge} % gardés pour les imprévus)` : ''}.</p>` : ''}${j.d === today() && j.taches.length ? '<div class="act"><button class="bg sm" data-nav="dash">Cocher mes tâches du jour</button></div>' : ''}</article>`; }).join('')}</div>`
       : '<div class="empty"><p class="sub">Ajoute au moins une épreuve à venir pour obtenir ton programme.</p></div>';
+  } else if (tab === 'frise') {
+    body = planVide() ? '<div class="empty"><p class="sub">Ajoute au moins une épreuve : tu verras ici, jour après jour, ce qui était prévu et ce que tu as fait.</p></div>' : friseHtml(friseJours(st, bank), true);
   } else if (tab === 'examens') {
     body = `${R.examens.map(x => { const E = x.E, n = x.p.n, nq = quizUes([E.ue || E.nom]); return `<article class="kid exc"><div class="kid-h"><h3>${esc(E.nom)}</h3><small>${esc(fmtD(E.date, true))} · ${x.passe ? 'passé' : x.jour ? 'aujourd\'hui' : `dans ${x.jours} jour${x.jours > 1 ? 's' : ''}`}</small></div>
       <div class="pret"><div class="bar"><i style="width:${x.pret}%"></i></div><b>Prêt à ${x.pret} %</b></div>
@@ -711,8 +719,8 @@ function planningScreen(tab) {
   app.innerHTML = `<header class="top"><div class="wrap">${topBar(me.prenom + ' · mon compte', 'plan')}
   <div class="hero" style="grid-template-columns:1fr"><div><h1>Mon planning de révisions</h1><p>${fut.length ? `${fut.length} épreuve${fut.length > 1 ? 's' : ''} jusqu'au ${esc(fmtD(fut[fut.length - 1].E.date, true))}. Prévu : ${fmtH(b.planBureau)} de bureau sur ${fmtH(b.capBureau)} disponibles${b.capMobile ? `, et ${fmtH(b.capMobile)} de trajets pour l'audio et DECLIC` : ''}.` : 'Ajoute tes épreuves pour commencer.'}</p></div></div></div></header>
   <nav class="tabs"><div class="wrap">${tabs.map(([k, l]) => `<button class="${k === tab ? 'on' : ''}" data-tab="${k}">${l}</button>`).join('')}</div></nav>
-  <section><div class="wrap">${planVide() && modelePlanning() && tab !== 'reglages' ? `<div class="alerte"><p>Un planning a été préparé pour toi (${modelePlanning().examens.length} épreuves).</p><div class="act" style="margin-top:6px"><button class="b1 sm" id="pImp">Importer mon planning</button></div></div>` : ''}${R.alertes.length && tab !== 'examens' ? `<div class="alerte">${R.alertes.map(a => `<p>${esc(a)}</p>`).join('')}<p class="note" style="margin-bottom:0">Pistes : ajouter des heures dans une journée, baisser la marge, choisir toi-même le temps d'une épreuve, ou cibler les chapitres « priorité partiel ».</p></div>` : ''}${body}</div></section>`;
-  bindTop(CUR); bindPlanning();
+  <section><div class="wrap">${planVide() && modelePlanning() && tab !== 'reglages' ? `<div class="alerte"><p>Un planning a été préparé pour toi (${modelePlanning().examens.length} épreuves).</p><div class="act" style="margin-top:6px"><button class="b1 sm" id="pImp">Importer mon planning</button></div></div>` : ''}${R.alertes.length && tab !== 'examens' && tab !== 'frise' ? `<div class="alerte">${R.alertes.map(a => `<p>${esc(a)}</p>`).join('')}<p class="note" style="margin-bottom:0">Pistes : ajouter des heures dans une journée, baisser la marge, choisir toi-même le temps d'une épreuve, ou cibler les chapitres « priorité partiel ».</p></div>` : ''}${body}</div></section>`;
+  bindTop(CUR); bindPlanning(); bindFrise();
   app.querySelectorAll('[data-tab]').forEach(x => x.onclick = () => planningScreen(x.dataset.tab));
   app.querySelectorAll('form[data-exam]').forEach(f => f.onsubmit = ev => {
     ev.preventDefault(); const v = Object.fromEntries(new FormData(f));
@@ -747,6 +755,94 @@ function planningScreen(tab) {
   const pi = $('#pImp2'); if (pi) { const go = () => { importerPlanning(); planningScreen('jours'); }; if (planVide()) pi.onclick = go; else armer(pi, go, 'Confirmer : remplacer mon planning'); }
   const pp = $('#pPrint'); if (pp) pp.onclick = () => imprimer(R);
   const pd = $('#pDel'); if (pd) armer(pd, () => { st.plan = null; save(); dash(); });
+}
+
+/* =====================================================================
+   Frise « Prévu / réalisé » : un jour sous l'autre, le programme à gauche,
+   ce qui a été fait à droite. Même écran pour l'enfant (son planning) et
+   pour les parents (celui de chaque enfant). Lecture seule.
+   ===================================================================== */
+const KC = { a: '1er passage', r: 'Rappels', p: '2e passage', b: 'Examen blanc', v: 'Veille d\'examen', e: 'Préparation', l: 'Audio ou DECLIC' };
+function friseJours(s, Qs) {
+  const P = s.plan, T = today(), maitrise = maitriseDe(s, Qs);
+  PL.archiver(P, T, maitrise);
+  const fait = P.fait || {}, exs = P.examens || [], ex = id => exs.find(E => E.id === id);
+  const tache = (id, min, mob) => {
+    if (id.startsWith('libre:')) return { id, kind: 'l', min, mob };
+    const [e, a, b] = id.split(':'), E = ex(e); if (!E) return null;       // épreuve supprimée depuis
+    return { id, E, kind: (b || a)[0], nom: b ? coursNom(E, +a) : null, min, mob };
+  };
+  const quiz = d => {      // l'historique est plus complet (séances interrompues), mais plus court que la liste des séances
+    const h = (s.hist || []).filter(x => x.d === d), l = (s.seances || []).filter(x => x.d === d);
+    const n = l.reduce((a, x) => a + x.n, 0);
+    return h.length >= n ? { n: h.length, ok: h.filter(x => x.ok).length } : { n, ok: l.reduce((a, x) => a + x.ok, 0) };
+  };
+  const grouper = ts => { const g = new Map(); for (const t of ts) { const k = `${t.E ? t.E.id : ''}|${t.kind}|${t.mob ? 1 : 0}`; if (!g.has(k)) g.set(k, []); g.get(k).push(t); } return [...g.values()]; };
+  const examens = d => exs.filter(E => E.date === d);
+  const out = Object.keys(P.prog || {}).filter(d => d <= T).sort().map(d => {
+    const o = P.prog[d], ts = o.t.map(([id, min, mob]) => tache(id, min, mob)).filter(Boolean), prevus = new Set(ts.map(t => t.id));
+    for (const t of ts) { const v = fait[t.id]; if (v && v.avant) t.avant = true; else if (v && v.d === d) t.fait = v.ok === false ? 'difficile' : 'oui'; else if (v && v.d > d) t.apres = v.d; }
+    const suivies = ts.filter(t => t.kind !== 'l' && !t.avant);
+    const plus = Object.entries(fait).filter(([id, v]) => v.d === d && !v.avant && !prevus.has(id)).map(([id, v]) => tache(id, v.min || 0, v.mode === 'mobile')).filter(Boolean);
+    return { d, type: o.ty, notes: o.n || [], approx: !!o.approx, examens: examens(d), groupes: grouper(ts.filter(t => !t.avant)), plus, quiz: quiz(d), n: suivies.length, k: suivies.filter(t => t.fait).length };
+  });
+  for (const j of PL.compute(P, { today: T, maitrise }).jours) if (j.d > T) out.push({ d: j.d, type: j.type, notes: j.notes, examens: examens(j.d), groupes: grouper(j.taches.map(t => tache(t.id, t.min, t.mode === 'mobile')).filter(Boolean)), plus: [], n: 0, k: 0 });
+  return out;
+}
+function friseHtml(jours, enfant) {
+  const T = today(), cls = j => j.examens.length ? 'exam' : j.d < T ? 'passe' : j.d === T ? 'auj' : 'avenir';
+  const quand = d => { const n = daysBetween(T, d); return n === 0 ? 'Aujourd\'hui' : n === -1 ? 'Hier' : n === 1 ? 'Demain' : n < 0 ? `Il y a ${-n} jours` : `Dans ${n} jours`; };
+  const s = n => n > 1 ? 's' : '';
+  const gauche = g => `<div class="fc"><b>${g[0].E ? `<span class="fue">${esc(g[0].E.nom)}</span> · ` : ''}${KC[g[0].kind]}</b><small>${g[0].nom ? `${g.length} cours · ` : ''}${fmtH(g.reduce((a, t) => a + t.min, 0))}${g[0].mob ? ' · en trajet' : ''}</small></div>`;
+  const droite = (g, j) => {
+    if (g[0].kind === 'l') return '<div class="fc vide"><small>Temps libre, non suivi</small></div>';
+    const n = g.length, k = g.filter(t => t.fait).length, dif = g.filter(t => t.fait === 'difficile').length, ap = g.filter(t => t.apres).length, reste = n - k - ap, auj = j.d === T;
+    const det = [ap ? `${ap} fait${s(ap)} plus tard` : '', reste ? (auj ? `${reste} encore à faire` : `${reste} non fait${s(reste)} ce jour-là`) : '', dif ? `${dif} jugé${s(dif)} difficile${s(dif)}` : ''].filter(Boolean).join(' · ');
+    if (!k) return `<div class="fc non"><b>${auj ? 'Pas encore fait' : ap === n ? 'Fait plus tard' : 'Non fait'}</b><small>${auj ? 'La journée continue' : ap === n ? `le ${esc(fmtD(g.map(t => t.apres).sort().pop()))}` : ap ? `${ap} fait${s(ap)} plus tard` : 'Reporté par le planning'}</small></div>`;
+    return `<div class="fc ${k < n ? 'part' : 'oui'}"><b>${k < n ? `${k} sur ${n} fait${s(k)}` : n > 1 ? `✓ Les ${n} faits` : '✓ Fait'}</b><small>${det || 'Tout est coché'}</small></div>`;
+  };
+  const etat = (t, j) => t.fait ? ['oui', t.fait === 'oui' ? '✓ Fait' : '✓ Fait, difficile'] : t.apres ? ['', `Fait le ${esc(fmtD(t.apres))}`] : ['', j.d === T ? 'À faire' : 'Non fait'];
+  const ligne = (g, j) => {
+    const r = `<div class="fg">${gauche(g)}${droite(g, j)}</div>`;
+    return g[0].nom ? `<details class="fl"><summary>${r}</summary>${g.map(t => { const [c, x] = etat(t, j); return `<div class="fg"><div class="fi">${esc(t.nom)}</div><div class="fi ${c}">${x}</div></div>`; }).join('')}</details>` : `<div class="fl">${r}</div>`;
+  };
+  const paire = (a, b) => `<div class="fl"><div class="fg">${a}${b}</div></div>`;
+  const bilan = E => { const x = [E.ressenti ? `Ressenti : ${esc(E.ressenti.toLowerCase())}` : '', E.noteObtenue ? `Note : ${esc(E.noteObtenue)}` : ''].filter(Boolean); return x.length ? `<div class="fc oui"><b>${x.join('<br>')}</b></div>` : `<div class="fc vide"><small>${E.date <= T ? 'Ressenti et note pas encore indiqués' : enfant ? 'Après l\'épreuve : ton ressenti et ta note' : 'Après l\'épreuve : ressenti et note, si votre enfant les indique'}</small></div>`; };
+  const carte = j => {
+    const vu = j.d <= T, tot = j.groupes.flat().reduce((a, t) => a + t.min, 0);
+    let c = j.examens.map(E => paire(`<div class="fc ex"><small>Examen</small><b>${esc(E.nom)}</b></div>`, bilan(E))).join('');
+    if (vu) {
+      c += j.groupes.map(g => ligne(g, j)).join('');
+      if (j.plus.length) c += paire('<div class="fc vide"><small>Pas prévu ce jour-là</small></div>', `<div class="fc oui"><b>${j.plus.length} tâche${s(j.plus.length)} en plus</b>${j.plus.map(t => `<small>${esc(t.E.nom)} · ${KC[t.kind]}${t.nom ? ' · ' + esc(t.nom) : ''}</small>`).join('')}</div>`);
+      if (j.quiz.n) c += paire('<div class="fc vide"><small>Quiz et flashcards DECLIC</small></div>', `<div class="fc oui"><b>${j.quiz.n} question${s(j.quiz.n)}</b><small>${j.quiz.ok} réponse${s(j.quiz.ok)} juste${s(j.quiz.ok)}</small></div>`);
+    } else if (j.groupes.length) c += paire(`<div class="fpile">${j.groupes.map(gauche).join('')}</div>`, '<div class="fc vide"><small>À venir</small></div>');
+    if (!c) c = paire(`<div class="fc"><b>${j.type === 'indispo' ? 'Pas de révision' : 'Rien de prévu'}</b></div>`, `<div class="fc vide"><small>${vu ? 'Aucune activité' : 'À venir'}</small></div>`);
+    return `<article class="fj ${cls(j)}" data-d="${j.d}"><div class="fh"><h3>${esc(fmtD(j.d, true))}</h3><span class="tag quand-j">${quand(j.d)}</span>${vu && j.n ? `<span class="tag">${j.k} sur ${j.n} tâche${s(j.n)} faite${s(j.n)}</span>` : !vu && tot ? `<span class="tag">${fmtH(tot)} prévues</span>` : ''}${j.approx ? '<span class="tag">Programme reconstitué</span>' : ''}${j.notes.length ? `<p class="note">${esc(j.notes.join(' · '))}</p>` : ''}</div>${c}</article>`;
+  };
+  const passes = jours.filter(j => j.d < T && j.n), plein = passes.filter(j => j.k === j.n).length, zero = passes.filter(j => !j.k).length, part = passes.length - plein - zero;
+  return `<div class="frise"><div class="fsum">${passes.length ? `<p><b>${plein}</b>jour${s(plein)} complet${s(plein)}</p><p><b>${part}</b>jour${s(part)} en partie</p>${enfant ? '' : `<p><b>${zero}</b>jour${s(zero)} sans tâche cochée</p>`}` : ''}<button class="b1" data-auj="1">Aller à aujourd'hui</button></div>
+  <div class="fleg"><span class="passe"><i></i>Jour passé</span><span class="auj"><i></i>Aujourd'hui</span><span class="avenir"><i></i>À venir</span><span class="exam"><i></i>Examen</span></div>
+  ${jours.some(j => j.approx) ? '<p class="note">« Programme reconstitué » : ce jour-là, DECLIC n\'enregistrait pas encore le programme. Il est recalculé avec les réglages actuels, il peut donc différer de ce qui était affiché.</p>' : ''}
+  <div class="fbar"><div class="frub">${jours.map(j => `<button class="${cls(j)}" data-aller="${j.d}" aria-label="${esc(fmtD(j.d, true))}">${JOURS[dObj(j.d).getDay()]}<b>${dObj(j.d).getDate()}</b>${j.d <= T && j.n ? `<u><i style="width:${Math.round(100 * j.k / j.n)}%"></i></u>` : ''}</button>`).join('')}</div><div class="fcols"><span>Prévu</span><span>Réalisé</span></div></div>
+  ${jours.map(carte).join('')}
+  <p class="note">« Réalisé » : les tâches cochées et les questions répondues dans DECLIC. Les durées sont celles prévues par le planning, le temps réel n'est pas mesuré.</p></div>`;
+}
+let friseSpy = null;
+function bindFrise() {
+  if (friseSpy) { window.removeEventListener('scroll', friseSpy); friseSpy = null; }
+  const F = $('.frise'); if (!F) return;
+  const aller = d => { const e = F.querySelector(`.fj[data-d="${d}"]`); if (e) e.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion:reduce)').matches ? 'auto' : 'smooth' }); };
+  F.querySelector('[data-auj]').onclick = () => aller(today());
+  F.querySelectorAll('[data-aller]').forEach(b => b.onclick = () => aller(b.dataset.aller));
+  const rub = F.querySelector('.frub'), bs = [...rub.children], js = [...F.querySelectorAll('.fj')]; let cur = -1;
+  const spy = () => {          // la bande de dates suit le défilement
+    if (!F.isConnected) { window.removeEventListener('scroll', spy); return; }
+    let i = 0; js.forEach((e, n) => { if (e.getBoundingClientRect().top < 190) i = n; });
+    if (i === cur) return; cur = i;
+    bs.forEach((b, n) => b.classList.toggle('ici', n === i));
+    rub.scrollLeft = bs[i].offsetLeft - rub.clientWidth / 2 + 20;
+  };
+  friseSpy = spy; window.addEventListener('scroll', spy, { passive: true }); spy();
 }
 
 /* Version papier A4 à afficher au bureau : un tableau jour par jour, avec cases à cocher */
@@ -928,6 +1024,15 @@ function carteEnfant(r) {
   ${r.erreurs.length ? `<details><summary>Les notions qui coincent (${r.erreurs.length})</summary><div class="pts">${pts}</div>${r.erreurs.length > 6 ? `<p class="note">et ${r.erreurs.length - 6} autre(s).</p>` : ''}</details>` : ''}
   <div class="act"><button class="bg" data-copy="${esc(r.m.user_id)}">Copier la synthèse</button><button class="bg" data-test="${esc(r.m.user_id)}">Tester ses questions (à blanc)</button></div></article>`;
 }
+let PTAB = 'synthese', PKID = null;      // onglet et enfant affichés dans l'espace parents
+function friseParent(R) {
+  const r = R.find(x => x.m.user_id === PKID) || R.find(x => x.s.plan && (x.s.plan.examens || []).length) || R[0];
+  if (!r) return '<p class="sub">Aucun compte enfant pour l\'instant.</p>';
+  PKID = r.m.user_id;
+  const ok = r.s.plan && (r.s.plan.examens || []).length;
+  return `<div class="fkids">${R.map(x => `<button class="bg ${x === r ? 'on' : ''}" aria-pressed="${x === r}" data-pkid="${esc(x.m.user_id)}">${esc(x.m.prenom)}</button>`).join('')}</div>
+  ${ok ? friseHtml(friseJours(r.s, r.Qs), false) : `<div class="empty"><h2>Pas encore de planning pour ${esc(r.m.prenom)}</h2><p class="sub">La frise apparaîtra dès que ses épreuves seront saisies dans son menu « Planning ».</p></div>`}`;
+}
 async function parentHome() {
   BLANC = null;
   app.innerHTML = '<div class="wrap" style="padding:40px 18px">Chargement des progressions…</div>';
@@ -936,17 +1041,24 @@ async function parentHome() {
   catch (e) { console.warn(e); app.innerHTML = '<div class="wrap" style="padding:40px 18px"><div class="err">Impossible de charger les données. Vérifiez la connexion puis rechargez la page.</div></div>'; return; }
   const enfants = membres.filter(m => m.role === 'enfant').sort((a, b) => (a.ordre || 0) - (b.ordre || 0));
   const R = enfants.map(m => enfantResume(m, (progs.find(p => p.user_id === m.user_id) || {}).data, lots));
+  const affiche = () => {
   app.innerHTML = `<header class="top"><div class="wrap">${topBar(me.prenom + ' · compte')}
   <div class="hero" style="grid-template-columns:1fr"><div><h1>Espace parents</h1><p>Où en est chacun, chapitre par chapitre, et comment l'encourager. Chaque enfant avance à son rythme sur ses propres cours : il n'y a volontairement ni classement ni comparaison.</p></div></div></div></header>
-  <section><div class="wrap"><div class="kids">${R.map(carteEnfant).join('')}</div>
-  <p class="note" style="margin-top:22px">Mis à jour à chaque séance. Les enfants savent que vous voyez leur régularité et leurs chapitres ; leurs réponses écrites ne sont pas enregistrées.</p></div></section>`;
+  <nav class="tabs"><div class="wrap">${[['synthese', 'Synthèse'], ['frise', 'Prévu / réalisé']].map(([k, l]) => `<button class="${k === PTAB ? 'on' : ''}" data-ptab="${k}">${l}</button>`).join('')}</div></nav>
+  <section><div class="wrap">${PTAB === 'frise' ? friseParent(R) : `<div class="kids">${R.map(carteEnfant).join('')}</div>`}
+  <p class="note" style="margin-top:22px">Mis à jour à chaque séance. Les enfants savent que vous voyez leur régularité, leurs chapitres et leur planning jour par jour ; leurs réponses écrites ne sont pas enregistrées.</p></div></section>`;
   $('#acc').onclick = () => accountScreen(parentHome);
+  bindFrise();
+  app.querySelectorAll('[data-ptab]').forEach(b => b.onclick = () => { PTAB = b.dataset.ptab; affiche(); });
+  app.querySelectorAll('[data-pkid]').forEach(b => b.onclick = () => { PKID = b.dataset.pkid; affiche(); });
   app.querySelectorAll('[data-test]').forEach(b => b.onclick = () => { const r = R.find(x => x.m.user_id === b.dataset.test); blancStart(r); });
   app.querySelectorAll('[data-copy]').forEach(b => b.onclick = async () => {
     const r = R.find(x => x.m.user_id === b.dataset.copy); const txt = texteSynthese(r);
     try { await navigator.clipboard.writeText(txt); toast('Synthèse copiée : vous pouvez la coller dans un message.'); }
     catch (e) { window.prompt('Copiez la synthèse :', txt); }
   });
+  };
+  affiche();
 }
 
 /* =====================================================================
@@ -1000,6 +1112,6 @@ async function boot() {
   if (!uid && !DEMO && !navigator.onLine) { try { uid = localStorage.getItem('declic-last-uid'); } catch (e) {} }
   if (uid) enter(uid); else loginScreen();
 }
-window.DECLIC_TEST = { analyse, buildBank, enfantResume, conseils, texteSynthese, matchTrou, persoLot, maitriseDe };
+window.DECLIC_TEST = { analyse, buildBank, enfantResume, conseils, texteSynthese, matchTrou, persoLot, maitriseDe, friseJours };
 boot();
 })();
