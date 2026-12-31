@@ -192,6 +192,7 @@ const ico = on => `<svg width="34" height="34" viewBox="0 0 34 34" aria-hidden="
    Connexion
    ===================================================================== */
 function loginScreen(msg) {
+  fermerQuiz();
   app.innerHTML = `<div class="login"><div class="logo">DECL<b>I</b>C</div><p class="lead">Tes cours, dix minutes par jour.</p>
   ${msg ? `<div class="err">${esc(msg)}</div>` : ''}
   ${DEMO ? `<div class="okmsg">Mode démonstration : la base n'est pas encore branchée. Choisissez un profil pour essayer.</div>
@@ -270,6 +271,7 @@ function nommerCours() {
 const modelePlanning = () => { const l = LOTS.find(l => l.profil === me.profil && l.contenu && l.contenu.planning); return l ? l.contenu.planning : null; };
 
 function accountScreen(back) {
+  fermerQuiz();
   app.innerHTML = `<header class="top"><div class="wrap"><div class="brand"><div class="logo">DECL<b>I</b>C</div><button class="who" id="bk">Retour</button></div></div></header>
   <div class="login"><h2>Mon compte</h2><p class="sub">${esc(me.prenom)}</p>
   <form id="pf"><label class="field"><span>Nouveau mot de passe (8 caractères minimum)</span><input id="np" type="password" autocomplete="new-password" minlength="8" required></label>
@@ -310,6 +312,7 @@ function topBar(label, here) {
 let CUR = () => dash();
 const rerender = () => CUR();
 function bindTop(backTo) {
+  fermerQuiz();
   $('#acc').onclick = () => accountScreen(backTo);
   app.querySelectorAll('[data-nav]').forEach(b => b.onclick = () => ({ dash, plan: () => planningScreen('jours'), flash: flashScreen, lib: libScreen })[b.dataset.nav]());
 }
@@ -371,6 +374,7 @@ function libScreen() {
    Séance de questions
    ===================================================================== */
 function start(mode, cid) {
+  fermerQuiz();
   const t = today(), qs = A.qs, mine = BLANC || mode === 'chap' || mode === 'ue' || mode === 'perso' || mode === 'tout' ? myQ() : banqueActive();
   let pool = [];
   const unseen = q => !qs(q.id), due = q => qs(q.id) && qs(q.id).due <= t;
@@ -611,12 +615,36 @@ function blocPlanning() {
   <div class="act"><button class="bg" id="pAll">Voir tout le planning</button></div>
   </div></section>`;
 }
+/* Chapitre de quiz d'un cours du planning : dans chaque lot, « cours » (titres du planning) et les chapitres
+   de la matière sont rangés dans le même ordre. Sans correspondance sûre (cours renommé, listes de tailles différentes) : null. */
+function chapitreDuCours(E, k) {
+  const u = normUe(E && (E.ue || E.nom)), titre = E && E.cours && E.cours[k]; if (!titre) return null;
+  for (const l of LOTS) {
+    const c = l.contenu || {}; if (l.profil !== me.profil || !c.cours) continue;
+    const t = (Object.entries(c.cours).find(([x]) => normUe(x) === u) || [])[1]; if (!Array.isArray(t)) continue;
+    const i = t.indexOf(titre), chs = (c.chapitres || []).filter(ch => (c.questions || []).some(q => q.ch === ch.id && normUe(q.ue) === u));
+    if (i >= 0 && chs.length === t.length) return chs[i];
+  }
+  return null;
+}
+function fermerQuiz() { const x = $('#propose'); if (x) x.remove(); }
+/* Bandeau en bas d'écran, après avoir coché un cours : son quiz, sans obligation */
+function proposerQuiz(id) {
+  fermerQuiz();
+  const [e, k, etape] = id.split(':'); if (!etape) return;      // examen blanc, veille, préparation : pas un cours
+  const c = chapitreDuCours(exOf(e), +k), s = c && A.chStat(c); if (!s) return;
+  const d = document.createElement('div'); d.id = 'propose'; d.setAttribute('role', 'status');
+  d.innerHTML = `<div class="wrap"><p><b>C'est coché ! Et si tu testais ce cours ?</b><small>${esc(c.nom)} · ${s.seen ? `${s.seen}/${s.n} questions vues` : `${s.n} questions, pas encore commencé`}</small></p><div class="act"><button class="b1" data-go="1">Faire le quiz</button><button class="bg" data-non="1">Plus tard</button></div></div>`;
+  document.body.append(d);
+  d.querySelector('[data-go]').onclick = () => start('chap', c.id);
+  d.querySelector('[data-non]').onclick = fermerQuiz;
+}
 const BRAVO_PLAN = ['Bien joué !', 'Une de plus, continue !', 'C\'est noté, bravo.', 'Super, ça avance.'];
 function marquer(id, ok) {
   const t = TMAP[id];
   st.plan.fait = st.plan.fait || {};
   st.plan.fait[id] = { d: today(), ok, min: Math.round(t ? t.min : 0), mode: t ? t.mode : 'bureau' };
-  save(); toast(ok ? pick(BRAVO_PLAN) : 'Noté : ce cours revient dès demain dans tes rappels.'); rerender();
+  save(); toast(ok ? pick(BRAVO_PLAN) : 'Noté : ce cours revient dès demain dans tes rappels.'); rerender(); proposerQuiz(id);
 }
 function bindPlanning() {
   const on = (sel, f) => { const b = $(sel); if (b) b.onclick = f; };
@@ -738,7 +766,7 @@ function planningScreen(tab) {
     if (CHIPMODE === 'attente') { if (P.fait[id]) return toast('Ce cours est déjà appris.'); if (P.attente[cid]) delete P.attente[cid]; else P.attente[cid] = true; }
     else if (P.fait[id]) delete P.fait[id];
     else { delete P.attente[cid]; P.fait[id] = CHIPMODE === 'auj' ? { d: today(), ok: true, min: 60, mode: 'bureau' } : { d: PL.addDays(today(), -1), ok: true, min: 0, avant: true }; P.prio = (P.prio || []).filter(z => z !== cid); }
-    save(); planningScreen('examens');
+    save(); planningScreen('examens'); if (P.fait[id]) proposerQuiz(id);
   });
   app.querySelectorAll('[data-term]').forEach(x => armer(x, () => { P.examens.find(E => E.id === x.dataset.term).termine = true; save(); toast('Épreuve terminée : elle sort du planning et du plan du jour. Le temps libéré va aux suivantes.'); planningScreen('examens'); }, 'Confirmer : épreuve terminée'));
   app.querySelectorAll('[data-unterm]').forEach(x => x.onclick = () => { P.examens.find(E => E.id === x.dataset.unterm).termine = false; save(); planningScreen('examens'); });
@@ -789,7 +817,8 @@ function friseJours(s, Qs) {
   for (const j of PL.compute(P, { today: T, maitrise }).jours) if (j.d > T) out.push({ d: j.d, type: j.type, notes: j.notes, examens: examens(j.d), groupes: grouper(j.taches.map(t => tache(t.id, t.min, t.mode === 'mobile')).filter(Boolean)), plus: [], n: 0, k: 0 });
   return out;
 }
-function friseHtml(jours, enfant) {
+function friseHtml(jours, enfant, prenom) {
+  const par = prenom ? ' par ' + esc(prenom) : '';      // « Coché par Adrien » : une case cochée, pas un quiz fait
   const T = today(), cls = j => j.examens.length ? 'exam' : j.d < T ? 'passe' : j.d === T ? 'auj' : 'avenir';
   const quand = d => { const n = daysBetween(T, d); return n === 0 ? 'Aujourd\'hui' : n === -1 ? 'Hier' : n === 1 ? 'Demain' : n < 0 ? `Il y a ${-n} jours` : `Dans ${n} jours`; };
   const s = n => n > 1 ? 's' : '';
@@ -797,11 +826,11 @@ function friseHtml(jours, enfant) {
   const droite = (g, j) => {
     if (g[0].kind === 'l') return '<div class="fc vide"><small>Temps libre, non suivi</small></div>';
     const n = g.length, k = g.filter(t => t.fait).length, dif = g.filter(t => t.fait === 'difficile').length, ap = g.filter(t => t.apres).length, reste = n - k - ap, auj = j.d === T;
-    const det = [ap ? `${ap} fait${s(ap)} plus tard` : '', reste ? (auj ? `${reste} encore à faire` : `${reste} non fait${s(reste)} ce jour-là`) : '', dif ? `${dif} jugé${s(dif)} difficile${s(dif)}` : ''].filter(Boolean).join(' · ');
-    if (!k) return `<div class="fc non"><b>${auj ? 'Pas encore fait' : ap === n ? 'Fait plus tard' : 'Non fait'}</b><small>${auj ? 'La journée continue' : ap === n ? `le ${esc(fmtD(g.map(t => t.apres).sort().pop()))}` : ap ? `${ap} fait${s(ap)} plus tard` : 'Reporté par le planning'}</small></div>`;
-    return `<div class="fc ${k < n ? 'part' : 'oui'}"><b>${k < n ? `${k} sur ${n} fait${s(k)}` : n > 1 ? `✓ Les ${n} faits` : '✓ Fait'}</b><small>${det || 'Tout est coché'}</small></div>`;
+    const det = [ap ? `${ap} coché${s(ap)} plus tard` : '', reste ? (auj ? `${reste} encore à faire` : `${reste} pas coché${s(reste)} ce jour-là`) : '', dif ? `${dif} jugé${s(dif)} difficile${s(dif)}` : ''].filter(Boolean).join(' · ');
+    if (!k) return `<div class="fc non"><b>${auj ? 'Pas encore coché' : ap === n ? 'Coché plus tard' + par : 'Pas coché'}</b><small>${auj ? 'La journée continue' : ap === n ? `le ${esc(fmtD(g.map(t => t.apres).sort().pop()))}` : ap ? `${ap} coché${s(ap)} plus tard` : 'Reporté par le planning'}</small></div>`;
+    return `<div class="fc ${k < n ? 'part' : 'oui'}"><b>${k < n ? `${k} sur ${n} coché${s(k)}${par}` : n > 1 ? `✓ Les ${n} cochés${par}` : '✓ Coché' + par}</b><small>${det || 'Tout est coché'}</small></div>`;
   };
-  const etat = (t, j) => t.fait ? ['oui', t.fait === 'oui' ? '✓ Fait' : '✓ Fait, difficile'] : t.apres ? ['', `Fait le ${esc(fmtD(t.apres))}`] : ['', j.d === T ? 'À faire' : 'Non fait'];
+  const etat = (t, j) => t.fait ? ['oui', t.fait === 'oui' ? '✓ Coché' : '✓ Coché, difficile'] : t.apres ? ['', `Coché le ${esc(fmtD(t.apres))}`] : ['', j.d === T ? 'À faire' : 'Pas coché'];
   const ligne = (g, j) => {
     const r = `<div class="fg">${gauche(g)}${droite(g, j)}</div>`;
     return g[0].nom ? `<details class="fl"><summary>${r}</summary>${g.map(t => { const [c, x] = etat(t, j); return `<div class="fg"><div class="fi">${esc(t.nom)}</div><div class="fi ${c}">${x}</div></div>`; }).join('')}</details>` : `<div class="fl">${r}</div>`;
@@ -814,10 +843,10 @@ function friseHtml(jours, enfant) {
     if (vu) {
       c += j.groupes.map(g => ligne(g, j)).join('');
       if (j.plus.length) c += paire('<div class="fc vide"><small>Pas prévu ce jour-là</small></div>', `<div class="fc oui"><b>${j.plus.length} tâche${s(j.plus.length)} en plus</b>${j.plus.map(t => `<small>${esc(t.E.nom)} · ${KC[t.kind]}${t.nom ? ' · ' + esc(t.nom) : ''}</small>`).join('')}</div>`);
-      if (j.quiz.n) c += paire('<div class="fc vide"><small>Quiz et flashcards DECLIC</small></div>', `<div class="fc oui"><b>${j.quiz.n} question${s(j.quiz.n)}</b><small>${j.quiz.ok} réponse${s(j.quiz.ok)} juste${s(j.quiz.ok)}</small></div>`);
+      if (j.quiz.n) c += paire('<div class="fc vide"><small>Quiz et flashcards DECLIC</small></div>', `<div class="fc oui"><b>${j.quiz.n} question${s(j.quiz.n)} répondue${s(j.quiz.n)}</b><small>${j.quiz.ok} réponse${s(j.quiz.ok)} juste${s(j.quiz.ok)}</small></div>`);
     } else if (j.groupes.length) c += paire(`<div class="fpile">${j.groupes.map(gauche).join('')}</div>`, '<div class="fc vide"><small>À venir</small></div>');
     if (!c) c = paire(`<div class="fc"><b>${j.type === 'indispo' ? 'Pas de révision' : 'Rien de prévu'}</b></div>`, `<div class="fc vide"><small>${vu ? 'Aucune activité' : 'À venir'}</small></div>`);
-    return `<article class="fj ${cls(j)}" data-d="${j.d}"><div class="fh"><h3>${esc(fmtD(j.d, true))}</h3><span class="tag quand-j">${quand(j.d)}</span>${vu && j.n ? `<span class="tag">${j.k} sur ${j.n} tâche${s(j.n)} faite${s(j.n)}</span>` : !vu && tot ? `<span class="tag">${fmtH(tot)} prévues</span>` : ''}${j.approx ? '<span class="tag">Programme reconstitué</span>' : ''}${j.notes.length ? `<p class="note">${esc(j.notes.join(' · '))}</p>` : ''}</div>${c}</article>`;
+    return `<article class="fj ${cls(j)}" data-d="${j.d}"><div class="fh"><h3>${esc(fmtD(j.d, true))}</h3><span class="tag quand-j">${quand(j.d)}</span>${vu && j.n ? `<span class="tag">${j.k} sur ${j.n} tâche${s(j.n)} cochée${s(j.n)}</span>` : !vu && tot ? `<span class="tag">${fmtH(tot)} prévues</span>` : ''}${j.approx ? '<span class="tag">Programme reconstitué</span>' : ''}${j.notes.length ? `<p class="note">${esc(j.notes.join(' · '))}</p>` : ''}</div>${c}</article>`;
   };
   const passes = jours.filter(j => j.d < T && j.n), plein = passes.filter(j => j.k === j.n).length, zero = passes.filter(j => !j.k).length, part = passes.length - plein - zero;
   return `<div class="frise"><div class="fsum">${passes.length ? `<p><b>${plein}</b>jour${s(plein)} complet${s(plein)}</p><p><b>${part}</b>jour${s(part)} en partie</p>${enfant ? '' : `<p><b>${zero}</b>jour${s(zero)} sans tâche cochée</p>`}` : ''}<button class="b1" data-auj="1">Aller à aujourd'hui</button></div>
@@ -825,7 +854,7 @@ function friseHtml(jours, enfant) {
   ${jours.some(j => j.approx) ? '<p class="note">« Programme reconstitué » : ce jour-là, DECLIC n\'enregistrait pas encore le programme. Il est recalculé avec les réglages actuels, il peut donc différer de ce qui était affiché.</p>' : ''}
   <div class="fbar"><div class="frub">${jours.map(j => `<button class="${cls(j)}" data-aller="${j.d}" aria-label="${esc(fmtD(j.d, true))}">${JOURS[dObj(j.d).getDay()]}<b>${dObj(j.d).getDate()}</b>${j.d <= T && j.n ? `<u><i style="width:${Math.round(100 * j.k / j.n)}%"></i></u>` : ''}</button>`).join('')}</div><div class="fcols"><span>Prévu</span><span>Réalisé</span></div></div>
   ${jours.map(carte).join('')}
-  <p class="note">« Réalisé » : les tâches cochées et les questions répondues dans DECLIC. Les durées sont celles prévues par le planning, le temps réel n'est pas mesuré.</p></div>`;
+  <p class="note">« Coché » : ${enfant ? 'tu as' : 'votre enfant a'} coché la tâche du planning, par exemple une première lecture ; ce n'est pas un quiz. Les quiz ont leur propre ligne, « Quiz et flashcards DECLIC ». Les durées sont celles prévues par le planning, le temps réel n'est pas mesuré.</p></div>`;
 }
 let friseSpy = null;
 function bindFrise() {
@@ -964,6 +993,24 @@ function planParent(r) {
   ${finis.length ? `<p class="note">Terminées : ${finis.map(x => esc(x.E.nom) + (x.E.ressenti ? ` (${esc(x.E.ressenti.toLowerCase())}${x.E.noteObtenue ? ', ' + esc(x.E.noteObtenue) : ''})` : x.E.noteObtenue ? ` (${esc(x.E.noteObtenue)})` : '')).join(' · ')}.</p>` : ''}
   ${ex.length ? `<p class="note">Aujourd'hui : ${faits} tâche${faits > 1 ? 's' : ''} cochée${faits > 1 ? 's' : ''}${reste ? `, ${reste} encore prévue${reste > 1 ? 's' : ''}` : ''}.</p>` : ''}</div>`;
 }
+/* Quiz commencés et pas commencés, matière par matière (sans les flashcards écrites par l'enfant).
+   À ne pas confondre avec les tâches cochées du planning, qui ne disent rien des quiz. */
+function quizParUe(r) {
+  const ex = r.plan ? r.plan.examens : [], finies = new Set((r.s.uesFinies || []).map(normUe)), m = new Map();
+  for (const x of r.chs) {
+    const q = r.Qs.find(q => q.ch === x.c.id); if (!q || q.perso) continue;
+    const u = q.ue || 'Autres'; if (!m.has(u)) m.set(u, []); m.get(u).push(x);
+  }
+  return [...m].map(([ue, l]) => {
+    const E = ex.find(x => normUe(x.E.ue || x.E.nom) === normUe(ue));
+    return { ue, n: l.length, faits: l.filter(x => x.s.seen), reste: l.filter(x => !x.s.seen), finie: finies.has(normUe(ue)) || !!(E && E.passe), date: E ? E.E.date : '9999' };
+  }).sort((a, b) => a.finie - b.finie || a.date.localeCompare(b.date) || a.ue.localeCompare(b.ue));
+}
+function blocQuizUe(r) {
+  const l = quizParUe(r); if (!l.length) return '';
+  const s = n => n > 1 ? 's' : '';
+  return `<div class="blk"><h4>Quiz commencés par matière</h4><p class="note">Seules les questions répondues comptent ici. Un cours coché dans le planning n'est pas un quiz fait.</p><div class="pts">${l.map(x => `<div class="pt quiz-ue"><div class="cours-h"><b class="matn">${esc(x.ue)}</b><span class="tag ${x.reste.length ? '' : 'm'}">${x.faits.length} chapitre${s(x.faits.length)} sur ${x.n}</span></div><div class="bar" style="margin:8px 0"><i style="width:${100 * x.faits.length / x.n}%"></i></div>${x.finie ? '<small>Épreuve terminée</small>' : x.reste.length ? `<details open><summary>Quiz pas commencé${s(x.reste.length)} (${x.reste.length})</summary><ul>${x.reste.map(y => `<li>${y.c.prof ? `<b>${esc(y.c.prof)}</b> · ` : ''}${esc(y.c.nom)}</li>`).join('')}</ul></details>` : '<small>Tous les quiz sont commencés</small>'}</div>`).join('')}</div></div>`;
+}
 /* Détail par épreuve : une bulle par cours, le quiz le plus récent en premier */
 function detailCours(r) {
   const l = r.parChap.slice().sort((a, b) => (b.jour || '').localeCompare(a.jour || '') || b.rang - a.rang);
@@ -997,14 +1044,14 @@ function texteSynthese(r) {
   if (r.prio.n) L.push(`Priorité partiel : ${r.prio.ok}/${r.prio.n} acquises.`);
   L.push(`Chapitres maîtrisés : ${r.maitrises.map(x => x.c.nom).join(' ; ') || 'aucun pour l\'instant'}.`);
   L.push(`À retravailler : ${r.aRevoir.map(x => x.c.nom).join(' ; ') || 'rien de particulier'}.`);
-  if (r.pasVus.length) L.push(`Pas encore abordés : ${r.pasVus.length} chapitre(s).`);
+  for (const x of quizParUe(r).filter(x => !x.finie)) L.push(`Quiz commencés ${x.ue} : ${x.faits.length} chapitre(s) sur ${x.n}${x.reste.length ? `. Pas commencés : ${x.reste.map(y => y.c.nom).join(' ; ')}` : ''}.`);
   if (r.plan) for (const x of r.plan.examens.filter(x => !x.passe)) L.push(`Planning · ${x.E.nom} le ${fmtD(x.E.date)} : prêt à ${x.pret} %${x.alertes.length ? ' (temps serré)' : ''}.`);
   return L.join('\n');
 }
 function carteEnfant(r) {
   const n = r.m.prenom;
   const head = `<div class="kid-h"><h3>${esc(n)}</h3><small>${esc(r.m.niveau || '')}${r.ues.length ? ' · ' + esc(r.ues.join(', ')) : ''}</small></div>`;
-  if (!r.nbQ || !r.s.total) return `<article class="kid">${head}${planParent(r)}<div class="conseil">${conseils(r).map(c => `<p>${esc(c)}</p>`).join('')}</div>${r.nbQ ? `<div class="act"><button class="bg" data-test="${esc(r.m.user_id)}">Tester ses questions (à blanc)</button></div>` : ''}</article>`;
+  if (!r.nbQ || !r.s.total) return `<article class="kid">${head}${planParent(r)}${blocQuizUe(r)}<div class="conseil">${conseils(r).map(c => `<p>${esc(c)}</p>`).join('')}</div>${r.nbQ ? `<div class="act"><button class="bg" data-test="${esc(r.m.user_id)}">Tester ses questions (à blanc)</button></div>` : ''}</article>`;
   const days = []; for (let i = 13; i >= 0; i--) { const d = addDays(today(), -i); const [y, mo, dd] = d.split('-').map(Number); const on = r.s.jours.includes(d); days.push(`<span class="day ${on ? 'on' : ''}" title="${esc(new Date(y, mo - 1, dd).toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' }))}${on ? ' : a révisé' : ''}">${JOURS[new Date(y, mo - 1, dd).getDay()]}</span>`); }
   const chip = (x, cls) => `<span class="tag ${cls}">${esc(x.c.nom)}${cls === 'k' ? ' · ' + x.s.ko : ''}</span>`;
   const pts = r.erreurs.slice(0, 6).map(q => { const c = r.C.find(x => x.id === q.ch) || {}; return `<div class="pt">${esc(plain(q))}<small>${esc([c.prof, c.nom].filter(Boolean).join(' · '))}${q.e ? ' — ' + esc(q.e) : ''}</small></div>`; }).join('');
@@ -1012,6 +1059,7 @@ function carteEnfant(r) {
   <p class="note" style="margin:6px 0 0">Dernière séance : <b>${esc(depuis(r.last))}</b></p>
   <div class="kstats"><div class="kstat"><b>${r.actifs7}/7</b><span>jours actifs cette semaine</span></div><div class="kstat"><b>${r.serie}</b><span>jour${r.serie > 1 ? 's' : ''} de suite</span></div><div class="kstat"><b>${r.note.note == null ? '–' : fmtNote(r.note.note) + '/20'}</b><span>note actuelle sur ${r.note.n} question${r.note.n > 1 ? 's' : ''} répondue${r.note.n > 1 ? 's' : ''} · toutes tentatives : ${r.reussite.pct ?? 0} % justes (${r.reussite.ok}/${r.reussite.n})</span></div><div class="kstat"><b>${r.pct}%</b><span>mémorisation globale (3 bonnes réponses par question = 100 %) · ${r.vues}/${r.nbQ} questions vues (${r.nbQ ? Math.round(100 * r.vues / r.nbQ) : 0} % réalisé)</span></div><div class="kstat"><b>${r.prio.ok}/${r.prio.n}</b><span>priorités partiel acquises</span></div></div>
   ${planParent(r)}
+  ${blocQuizUe(r)}
   <div class="blk"><h4>Régularité sur 14 jours</h4><div class="days" role="img" aria-label="${r.actifs14} jours actifs sur 14">${days.join('')}</div></div>
   <details open><summary>Détail par épreuve et par chapitre (${r.parChap.length} chapitre${r.parChap.length > 1 ? 's' : ''} travaillé${r.parChap.length > 1 ? 's' : ''})</summary>
   <p class="note">Du quiz le plus récent au plus ancien. Note sur 20 : la dernière réponse à chaque question déjà répondue, donc ce qu'il sait aujourd'hui. « Toutes tentatives » compte aussi les erreurs déjà corrigées : c'est normal qu'il soit plus bas.</p>
@@ -1019,7 +1067,6 @@ function carteEnfant(r) {
   ${r.seancesRec.length ? `<h4 style="margin-top:12px">Dernières séances</h4><div class="chips">${r.seancesRec.map(x => `<span class="tag">${esc(new Date(x.d + 'T12:00').toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' }))} · ${x.ok}/${x.n} (${x.n ? Math.round(100 * x.ok / x.n) : 0} %)</span>`).join('')}</div>` : ''}</details>
   <div class="blk"><h4>Chapitres maîtrisés (${r.maitrises.length})</h4><div class="chips">${r.maitrises.map(x => chip(x, 'm')).join('') || '<span class="note">Pas encore : ça viendra avec la répétition.</span>'}</div></div>
   <div class="blk"><h4>À retravailler (${r.aRevoir.length})</h4><div class="chips">${r.aRevoir.map(x => chip(x, 'k')).join('') || '<span class="note">Rien en souffrance.</span>'}</div></div>
-  ${r.pasVus.length ? `<p class="note">${r.pasVus.length} chapitre${r.pasVus.length > 1 ? 's' : ''} pas encore abordé${r.pasVus.length > 1 ? 's' : ''} sur ${r.chs.length}.</p>` : ''}
   ${conseils(r).length ? `<div class="conseil"><b>Pour l'accompagner</b>${conseils(r).map(c => `<p>${esc(c)}</p>`).join('')}</div>` : ''}
   ${r.erreurs.length ? `<details><summary>Les notions qui coincent (${r.erreurs.length})</summary><div class="pts">${pts}</div>${r.erreurs.length > 6 ? `<p class="note">et ${r.erreurs.length - 6} autre(s).</p>` : ''}</details>` : ''}
   <div class="act"><button class="bg" data-copy="${esc(r.m.user_id)}">Copier la synthèse</button><button class="bg" data-test="${esc(r.m.user_id)}">Tester ses questions (à blanc)</button></div></article>`;
@@ -1031,7 +1078,7 @@ function friseParent(R) {
   PKID = r.m.user_id;
   const ok = r.s.plan && (r.s.plan.examens || []).length;
   return `<div class="fkids">${R.map(x => `<button class="bg ${x === r ? 'on' : ''}" aria-pressed="${x === r}" data-pkid="${esc(x.m.user_id)}">${esc(x.m.prenom)}</button>`).join('')}</div>
-  ${ok ? friseHtml(friseJours(r.s, r.Qs), false) : `<div class="empty"><h2>Pas encore de planning pour ${esc(r.m.prenom)}</h2><p class="sub">La frise apparaîtra dès que ses épreuves seront saisies dans son menu « Planning ».</p></div>`}`;
+  ${ok ? friseHtml(friseJours(r.s, r.Qs), false, r.m.prenom) : `<div class="empty"><h2>Pas encore de planning pour ${esc(r.m.prenom)}</h2><p class="sub">La frise apparaîtra dès que ses épreuves seront saisies dans son menu « Planning ».</p></div>`}`;
 }
 async function parentHome() {
   BLANC = null;
@@ -1112,6 +1159,6 @@ async function boot() {
   if (!uid && !DEMO && !navigator.onLine) { try { uid = localStorage.getItem('declic-last-uid'); } catch (e) {} }
   if (uid) enter(uid); else loginScreen();
 }
-window.DECLIC_TEST = { analyse, buildBank, enfantResume, conseils, texteSynthese, matchTrou, persoLot, maitriseDe, friseJours };
+window.DECLIC_TEST = { analyse, buildBank, enfantResume, conseils, texteSynthese, quizParUe, matchTrou, persoLot, maitriseDe, friseJours };
 boot();
 })();

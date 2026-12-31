@@ -257,3 +257,8 @@ details.kid>summary{font-family:Outfit,Inter,system-ui,sans-serif;font-size:19px
 .fi{font-size:14px;padding:5px 12px;border-bottom:1px solid var(--line);color:var(--mut)}
 .fi:first-child{color:var(--ink)}.fi.oui{color:var(--fok);font-weight:600}
 @media(max-width:600px){.fg,.fcols{gap:7px}.fj{padding:10px 8px}.fcols{padding:2px 8px 6px 14px}.fc{padding:8px 9px;font-size:14px}.fc small{font-size:13px}.fi{padding:5px 6px;font-size:13px}.fsum button{margin-left:0;width:100%}}
+
+/* quiz commencés par matière (parents) et quiz proposé après avoir coché un cours */
+.quiz-ue ul{margin:6px 0 0;padding-left:18px;font-size:14px}.quiz-ue li+li{margin-top:4px}
+#propose{position:fixed;left:0;right:0;bottom:0;z-index:20;background:var(--card);border-top:3px solid var(--acc);box-shadow:0 -6px 24px rgba(0,0,0,.22);padding:14px 0 max(14px,env(safe-area-inset-bottom))}
+#propose p{margin:0}#propose small{display:block;color:var(--mut)}#propose .act{margin-top:10px}
